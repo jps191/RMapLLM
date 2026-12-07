@@ -28,6 +28,14 @@ Conditions (one model call each, same question, same relation-type list):
            (needs the extract rows already in the results file)
   lists_cot  second request, only where extract_code found no single match: the gold_cot prompt, but
            showing the model's own extract lists instead of the true relationships  -> "lists_cot"
+Neutral-name test (does name overlap pull the model to the look-alike?):
+  cot_neutral, extract_neutral
+           cot and extract on the same question with every character renamed X1, X2, ...; no name
+           appears in two stories, so the look-alike no longer shares the source's names
+                                                -> "cot_neutral", "extract_llm_neutral", "extract_code_neutral"
+  lists_named, lists_neutral
+           second request on EVERY question with a stored extract reply: the model reasons step by step
+           over its own extract lists (gold_cot wording), with the names as written or replaced by X1, X2, ...
 Derived in the report, no model calls:
   hybrid   extract_code's answer when code finds exactly one match, otherwise cot's answer
   hybrid_reread  extract_code, else reread_code, else cot
@@ -55,7 +63,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from . import graphs
-from .realize import parse
 from .schema import DOMAINS, RELATIONS
 from .verify import load, to_graph
 
@@ -98,12 +105,21 @@ ENDINGS["reread"] = REREAD
 # Second request where code abstained: step-by-step reasoning over the model's own lists, worded
 # exactly like gold_cot so the two differ only in whose relationships are shown.
 ENDINGS["lists_cot"] = ENDINGS["gold_cot"]
+# Neutral-name test: the same prompts, run on a copy of the question whose names are X1, X2, ...
+ENDINGS["cot_neutral"] = ENDINGS["cot"]
+ENDINGS["extract_neutral"] = ENDINGS["extract"]
+ENDINGS["lists_named"] = ENDINGS["gold_cot"]
+ENDINGS["lists_neutral"] = ENDINGS["gold_cot"]
+NEUTRAL = {"cot_neutral", "extract_neutral"}          # stories renamed before the request
+LISTS_ALL = {"lists_named", "lists_neutral"}          # second request on every question, not only abstentions
+TAGGED = NEUTRAL | LISTS_ALL                          # prompt_id also includes the condition name
 REASONING_CAP = 3000  # same output budget for every condition that writes before answering
 RESULT_NAME = {"gold": "gold_llm", "extract": "extract_llm", "map": "map_llm", "gold_shuf": "gold_llm_shuf",
                "reread": "reread_code"}
 ORDER = ["direct", "cot", "cot_brief", "restate", "extract_llm", "extract_compare", "extract_code",
          "hybrid", "reread_code", "hybrid_reread", "lists_cot", "hybrid_lists","map_llm", "map_code", "gold_llm", "gold_cot",
-         "direct_shuf", "gold_llm_shuf"]
+         "direct_shuf", "gold_llm_shuf", "cot_neutral", "extract_llm_neutral", "extract_code_neutral",
+         "lists_named", "lists_neutral"]
 SHIFT = 2  # how far the _shuf conditions move every candidate
 
 
@@ -123,7 +139,7 @@ def prompt(q, cond, lists=None):
         show = lambda s: s["text"]
         head = "Source story"
     cands = "\n".join(f"{c['label']}. {show(c)}" for c in q["candidates"])
-    if cond == "lists_cot":
+    if cond in ("lists_cot", "lists_named", "lists_neutral"):
         return (f"{RULE}\n\n{TYPES}\n\n{lists}\n\n"
                 f"Exactly one candidate is analogous to the source. {ENDINGS[cond]}")
     if cond == "reread":
@@ -157,6 +173,90 @@ def lists_as_relationships(extract_response):
     return f"Source relationships:\n{show(stories['source'])}\n\nCandidates:\n{cands}"
 
 
+# ---------- neutral names ----------
+
+STORY_KEYS = ("source", *LETTERS)
+
+
+def neutral_names(q, seed):
+    """{story key: {name: 'X<n>'}}. Numbers run on across the five stories, so no neutral name is
+    shared by two stories (the look-alike loses its name overlap with the source). Within a story
+    the numbering order is shuffled by (seed, question id), so the number says nothing about role."""
+    stories = {"source": q["source"], **{c["label"]: c for c in q["candidates"]}}
+    out, n = {}, 0
+    for key in STORY_KEYS:
+        names = list(stories[key]["entities"])
+        random.Random(f"{seed}|{q['id']}|{key}").shuffle(names)
+        out[key] = {}
+        for name in names:
+            n += 1
+            out[key][name] = f"X{n}"
+    return out
+
+
+def _rename_text(text, mapping):
+    if not mapping:
+        return text
+    rx = re.compile(r"\b(" + "|".join(map(re.escape, sorted(mapping, key=len, reverse=True))) + r")\b")
+    return rx.sub(lambda m: mapping[m.group(1)], text)
+
+
+def neutralize(q, seed):
+    """A copy of the question with every character renamed X1, X2, ... (see neutral_names).
+    Texts, triples, entity lists and gold mappings are all renamed, so scoring is unchanged."""
+    names = neutral_names(q, seed)
+
+    def story(s, key):
+        m = names[key]
+        return {**s, "text": _rename_text(s["text"], m), "entities": [m[e] for e in s["entities"]],
+                "triples": [[m[h], r, m[t]] for h, r, t in s["triples"]]}
+
+    true = names[q["answer"]]
+    return {**q, "source": story(q["source"], "source"),
+            "candidates": [story(c, c["label"]) for c in q["candidates"]],
+            "gold_mappings": [{names["source"][s]: true[t] for s, t in g.items()} for g in q["gold_mappings"]]}
+
+
+def lists_neutral(q, extract_response, seed):
+    """The model's extract lists in the lists_named layout, with every name replaced by an X-name.
+    Known names get the same X-name as in neutralize(); names the model invented get fresh ones,
+    numbered per story so that no X-name is shared between stories."""
+    names = neutral_names(q, seed)
+    fresh = [sum(len(m) for m in names.values())]
+
+    def renamer(key):
+        m = dict(names.get(key, {}))  # key None (text before any heading): fresh names only
+
+        def get(name):
+            if name not in m:
+                fresh[0] += 1
+                m[name] = f"X{fresh[0]}"
+            return m[name]
+        return get
+
+    stories = parse_extraction(extract_response)
+    if stories:
+        renamed = {}
+        for key in STORY_KEYS:
+            get = renamer(key)
+            renamed[key] = [[get(h), r, get(t)] for h, r, t in stories[key]]
+        show = lambda ts: "; ".join(f"({h}, {r}, {t})" for h, r, t in ts) or "(none listed)"
+        cands = "\n".join(f"{k}. {show(renamed[k])}" for k in LETTERS)
+        return f"Source relationships:\n{show(renamed['source'])}\n\nCandidates:\n{cands}"
+    # Unparsed lists: rename line by line, using the story whose heading was seen last.
+    every = {n for m in names.values() for n in m}
+    out, get = [], renamer(None)
+    for line in re.split(r"\n\W*Answer\b", extract_response)[0].strip().splitlines():
+        h = HEADING.match(line)
+        if h:
+            get = renamer("source" if h.group(1) else h.group(2).upper())
+        if every:
+            line = re.sub(r"\b(" + "|".join(map(re.escape, sorted(every, key=len, reverse=True))) + r")\b",
+                          lambda m: get(m.group(1)), line)
+        out.append(line)
+    return "Relationships:\n" + "\n".join(out)
+
+
 # ---------- model clients ----------
 
 ANSWER_ONLY = {"direct", "gold", "direct_shuf", "gold_shuf"}
@@ -171,7 +271,10 @@ def prompt_id(cond):
     """Short fingerprint of a condition's full prompt template, stored with every row,
     so results from different prompt wordings are never mixed without notice."""
     import hashlib
-    return hashlib.sha1(f"{RULE}|{TYPES}|{ENDINGS[cond]}|{SHIFT if cond.endswith('_shuf') else ''}".encode()).hexdigest()[:8]
+    key = f"{RULE}|{TYPES}|{ENDINGS[cond]}|{SHIFT if cond.endswith('_shuf') else ''}"
+    if cond in TAGGED:  # same wording as an older condition, different input; older ids are unchanged
+        key += f"|{cond}"
+    return hashlib.sha1(key.encode()).hexdigest()[:8]
 
 
 def call_openai(base_url, model, text, max_tokens, opts):
@@ -179,6 +282,8 @@ def call_openai(base_url, model, text, max_tokens, opts):
     body = {"model": model, "messages": [{"role": "user", "content": text}], opts.token_param: max_tokens}
     if opts.temperature is not None:
         body["temperature"] = opts.temperature
+    if getattr(opts, "seed", None) is not None:
+        body["seed"] = opts.seed  # sampling seed; only matters when temperature > 0
     body.update(opts.extra_body)
     headers = {"Content-Type": "application/json"}
     if os.environ.get("RELMAP_API_KEY"):
@@ -229,10 +334,12 @@ def call_mock(q, cond, rng):
             m = q["gold_mappings"][0] if c["label"] == q["answer"] else dict(zip(q["source"]["entities"], c["entities"]))
             blocks.append(f"{c['label']}:\n" + "\n".join(f"{s} = {t}" for s, t in m.items()))
         return "\n\n".join(blocks) + f"\n\n{guess}", None, "stop"
-    if cond not in ("extract", "reread"):
+    if cond not in ("extract", "extract_neutral", "reread"):
         return guess, None, "stop"
     stories = [("Source", q["source"])] + [(c["label"], c) for c in q["candidates"]]
-    blocks = [f"{tag}:\n" + "\n".join(f"({h}, {r}, {t})" for h, r, t in parse(s["domain"], s["text"]))
+    # parse() recovers exactly the stored triples (checked by relmap.verify); the stored triples are
+    # used directly so the mock also reads renamed (X1, X2, ...) stories.
+    blocks = [f"{tag}:\n" + "\n".join(f"({h}, {r}, {t})" for h, r, t in s["triples"])
               for tag, s in stories]
     return "\n\n".join(blocks) + f"\n\n{guess}", None, "stop"
 
@@ -256,21 +363,67 @@ def parse_letter(text):
 
 
 HEADING = re.compile(r"\W*(?:(source)(?:\s+story)?|(?:candidate\s+)?([A-D]))\b(?!\s*,)", re.I)
-TRIPLE = re.compile(r"[(\[]\s*['\"]?(\w+)['\"]?\s*,\s*['\"]?(\w+)['\"]?\s*,\s*['\"]?(\w+)['\"]?\s*[)\]]")
+# "So B:", "Corrected B:": the model rewrites the list of the story it is on (seen in Qwen3).
+REOPEN = re.compile(r"\W*(?:so|corrected|revised|updated|final)\W+(?:(source)(?:\s+story)?|(?:candidate\s+)?([A-D]))"
+                    r"\W*(?:story|relationships|list)?\s*:", re.I)
+# "So:", "So, the actual relationships in the source are:", "So relationships in A:" — a line of its own that
+# introduces a rewritten list for the story being read.
+RESTART = re.compile(r"\W*(?:so|therefore|corrected|revised)\b[^()\[\]]*:\W*$", re.I)
+# One slot of a triple: a name, optionally quoted, optionally possessive ("Jonah's designs" -> Jonah).
+_SLOT = r"['\"]?(\w+)(?:['’]s\b[^,()\[\]]*)?['\"]?"
+# "(head, TYPE, tail)", also "[...]" and with a type label in front: "(AUTHORITY: Ines, EVALUATE, Leo)".
+TRIPLE = re.compile(rf"[(\[]\s*(?:[A-Z]+\s*:\s*)?{_SLOT}\s*,\s*{_SLOT}\s*,\s*{_SLOT}\s*[)\]]")
+# Arrows that join a triple to its rewrite on one line: "(Ned, OBEYS, Flint) → (Flint, AUTHORITY, Ned)".
+LINE_ARROW = re.compile(r"→|⟶|⇒|=>|-+>|\$?\\(?:rightarrow|Rightarrow|to)\$?")
+
+
+def read_triples(line):
+    """The triples on one list line, as [head, TYPE, tail].
+
+    Several triples separated by commas or semicolons are all kept. Triples joined by an arrow are
+    the model rewriting its own reading, so only the part after the last arrow that holds a triple
+    counts. A type written first, "(PROTECT, Kofi, Lila)", is moved to the middle. A name written in
+    capitals, "(CHIARA, AUTHORITY, Greta)", is written as the story writes names: "Chiara"."""
+    parts = [p for p in LINE_ARROW.split(line) if TRIPLE.search(p)]
+    name = lambda n: n.capitalize() if n.isupper() and len(n) > 1 else n
+    out = []
+    for h, r, t in TRIPLE.findall(parts[-1]) if parts else []:
+        if r.upper() not in RELATIONS and h.upper() in RELATIONS:
+            h, r = r, h
+        out.append([name(h), r.upper(), name(t)])
+    return out
 
 
 def parse_extraction(text):
-    """Read '(head, TYPE, tail)' lines grouped under Source / A / B / C / D headings."""
-    stories = {k: [] for k in ("source", *LETTERS)}
-    current = None
+    """Read '(head, TYPE, tail)' lines grouped under Source / A / B / C / D headings.
+
+    A heading that goes back to a story already listed ("Source has two PROTECT relationships",
+    or the comparison after the lists) is the model comparing, not listing: lines are skipped from
+    there until a heading for a story not yet reached. A line such as "So B:" or "So, the actual
+    relationships are:" starts the current story's list again (the model corrected it)."""
+    rank = {k: i for i, k in enumerate(STORY_KEYS)}
+    stories = {k: [] for k in STORY_KEYS}
+    current, furthest, restart = None, -1, False
     for line in text.splitlines():
         if re.match(r"\W*Answer", line):
             break
-        m = HEADING.match(line)
+        m = REOPEN.match(line) or HEADING.match(line)
         if m:
-            current = "source" if m.group(1) else m.group(2).upper()
+            key = "source" if m.group(1) else m.group(2).upper()
+            restart = False
+            if rank[key] < furthest and stories[key]:
+                current = None           # comparing: skip until a story not yet reached
+                continue
+            restart = key == current and m.re is REOPEN
+            current, furthest = key, max(furthest, rank[key])
+        elif current and RESTART.match(line):
+            restart = True               # cleared only if a rewritten list really follows
+            continue
         if current:
-            stories[current] += [[h, r.upper(), t] for h, r, t in TRIPLE.findall(line)]
+            found = read_triples(line)
+            if found and restart:
+                stories[current], restart = [], False
+            stories[current] += found
     return stories if stories["source"] else None
 
 
@@ -379,15 +532,19 @@ def evaluate_question(q, cond, text):
             return [row("reread_code", None, parse_failed=True)]
         pred, n_hits = code_match(stories)
         return [row("reread_code", pred, n_code_matches=n_hits, extraction=score_extraction(q, stories))]
-    rows = [row(RESULT_NAME.get(cond, cond), parse_letter(text))]
-    if cond == "extract":
+    if cond == "extract_neutral":
+        rows = [row("extract_llm_neutral", parse_letter(text))]
+    else:
+        rows = [row(RESULT_NAME.get(cond, cond), parse_letter(text))]
+    if cond in ("extract", "extract_neutral"):
+        code_name = "extract_code" if cond == "extract" else "extract_code_neutral"
         stories = parse_extraction(text)
         if stories is None:
-            rows.append(row("extract_code", None, parse_failed=True))
+            rows.append(row(code_name, None, parse_failed=True))
         else:
             rows[0]["extraction"] = score_extraction(q, stories)
             pred, n_hits = code_match(stories)
-            rows.append(row("extract_code", pred, n_code_matches=n_hits))
+            rows.append(row(code_name, pred, n_code_matches=n_hits))
     if cond == "map":
         maps = parse_mapping(text, q)
         if maps is None:
@@ -426,16 +583,27 @@ def run(args):
             print(f"warning: {out} already holds '{cond}' rows from a different prompt wording "
                   f"({', '.join(sorted(str(s) for s in stored))}); those questions are skipped, not rerun. "
                   f"Use a new --out file to rerun with the current wording.")
+    seeds = {(r.get("settings") or {}).get("seed") for r in old}
+    if old and seeds != {getattr(args, "seed", None)}:
+        print(f"warning: {out} holds rows with seed(s) {sorted(map(str, seeds))}, this run uses "
+              f"{getattr(args, 'seed', None)}; stored rows are reused, not rerun. Use one file per seed.")
     # reread and lists_cot are second requests, only for questions where code could not match the
-    # stored extract lists; each gets those lists in its own layout.
+    # stored extract lists; lists_named and lists_neutral go to every question with stored lists.
+    # Each gets those lists in its own layout.
     lists = {}
-    second = {"reread": earlier_lists, "lists_cot": lists_as_relationships}
+    qmap = {q["id"]: q for q in qs}
+    second = {"reread": lambda i, resp: earlier_lists(resp),
+              "lists_cot": lambda i, resp: lists_as_relationships(resp),
+              "lists_named": lambda i, resp: lists_as_relationships(resp),
+              "lists_neutral": lambda i, resp: lists_neutral(qmap[i], resp, getattr(args, "seed", None))}
     if any(c in second for c in conds):
-        ex = {r["id"]: r for r in old if r["raw_condition"] == "extract" and r["condition"] == "extract_llm"}
+        ex = {r["id"]: r for r in old if r["raw_condition"] == "extract" and r["condition"] == "extract_llm"
+              and r["id"] in qmap}
         code = {r["id"]: r for r in old if r["condition"] == "extract_code"}
         for c in conds:
             if c in second:
-                lists[c] = {i: second[c](ex[i]["response"]) for i in ex if i in code and code[i]["pred"] is None}
+                lists[c] = {i: second[c](i, ex[i]["response"]) for i in ex
+                            if c in LISTS_ALL or (i in code and code[i]["pred"] is None)}
         missing = sum(q["id"] not in ex for q in qs)
         if missing:
             print(f"note: {missing} questions have no stored extract reply in {out}; run 'extract' first "
@@ -458,7 +626,8 @@ def run(args):
             pool.shutdown(wait=False, cancel_futures=True)
             raise
     print(f"\nresults in {out}")
-    report(out)
+    if not getattr(args, "quiet", False):
+        report(out)
 
 
 _mock_rng = random.Random(0)
@@ -468,6 +637,8 @@ def ask(q, cond, args, lists=None):
     """Send one question under one condition; return its scored result rows.
     lists: the model's earlier relationship lists (reread and lists_cot only)."""
     qq = shuffled(q) if cond.endswith("_shuf") else q
+    if cond in NEUTRAL:
+        qq = neutralize(q, getattr(args, "seed", None))
     if args.model == "mock":
         raw, tokens, finish = call_mock(qq, cond, _mock_rng)
         hidden = ""
@@ -479,7 +650,8 @@ def ask(q, cond, args, lists=None):
             "cut_off": finish == "length", "empty_reply": not text.strip(), "response": text,
             "prompt_id": prompt_id(cond), "model": args.model,
             "settings": {"temperature": args.temperature, "cap": cap_for(cond, args),
-                         "token_param": args.token_param, "extra_body": args.extra_body}}
+                         "token_param": args.token_param, "extra_body": args.extra_body,
+                         "seed": getattr(args, "seed", None)}}
     if raw != text:
         meta["thinking_removed"] = True
     if hidden:
@@ -548,6 +720,8 @@ def rescore(path):
         seen.add(key)
         q = qs[r["id"]]
         qq = shuffled(q) if r["raw_condition"].endswith("_shuf") else q
+        if r["raw_condition"] in NEUTRAL:
+            qq = neutralize(q, (r.get("settings") or {}).get("seed"))
         keep = {k: v for k, v in r.items() if k in (
             "raw_condition", "output_tokens", "output_words", "cut_off", "empty_reply", "response", "prompt_id",
             "model", "settings", "thinking_removed", "hidden_thinking", "thinking_words", "thinking")}
@@ -765,6 +939,18 @@ def report(path):
             paired("hybrid_lists", "hybrid_reread", "hybrid_lists vs hybrid_reread")
         paired("hybrid_lists", "gold_cot", "hybrid_lists vs reasoning from true relationships")
 
+    if any(c in by for c in ("cot_neutral", "extract_llm_neutral", "lists_neutral")):
+        print("\nneutral names - every character renamed X1, X2, ... (no name shared between stories)")
+        paired("extract_llm_neutral", "extract_llm", "listing then answering: neutral vs named")
+        paired("extract_code_neutral", "extract_code", "code on the lists: neutral vs named")
+        paired("lists_neutral", "lists_named", "model matches its own lists: neutral vs named")
+        paired("cot_neutral", "cot", "step-by-step (control): neutral vs named")
+        for c in ("extract_llm", "extract_llm_neutral", "lists_named", "lists_neutral", "cot", "cot_neutral"):
+            if c in by:
+                wrong = [r for r in by[c].values() if not r["correct"] and r["pred"]]
+                look = sum(r["picked_role"] == "lexical" for r in wrong)
+                print(f"  {c:20s} wrong answers that are the look-alike: {look} of {len(wrong)}")
+
     if "map_llm" in by:
         mp = [r for r in by["map_llm"].values() if r.get("mapping_right") is not None]
         print("\nrole binding - the model pairs characters before answering")
@@ -853,6 +1039,9 @@ def main():
                        help="name of the output-length field (OpenAI reasoning models need max_completion_tokens)")
         p.add_argument("--extra-body", type=json.loads, default={},
                        help="JSON merged into every request, e.g. '{\"chat_template_kwargs\": {\"enable_thinking\": false}}'")
+        p.add_argument("--seed", type=int, default=None,
+                       help="sampling seed sent with every request (use with --temperature > 0); also sets the "
+                            "X-name numbering of the _neutral conditions. Use one results file per seed.")
 
     r = sub.add_parser("run", help="run conditions and append results")
     model_args(r)

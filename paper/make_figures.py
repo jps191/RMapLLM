@@ -29,8 +29,8 @@ rows = [  # (label, accuracy, lo, hi, group)
     ("Direct answer", 21.3, 13.7, 29.4, "llm"),
     ("Step-by-step (CoT)", 43.4, 33.6, 53.4, "llm"),
     ("List relations, then answer", 7.4, 2.6, 12.9, "llm"),
-    ("Model lists, code matches", 43.4, 34.7, 52.4, "llm"),
-    ("Hybrid (code, else CoT)", 61.5, 52.8, 70.0, "llm"),
+    ("Model lists, code matches", 46.7, 37.9, 55.2, "llm"),   # rescored with the Dec 2026 parser
+    ("Hybrid (code, else CoT)", 64.8, 56.5, 73.2, "llm"),     # rescored with the Dec 2026 parser
     ("Gold relations, direct*", 45.9, 37.2, 54.5, "llm"),
     ("Gold relations, CoT*", 70.5, 62.6, 78.2, "llm"),
 ]

@@ -1,0 +1,36 @@
+Neutral-names test, gemma-4-E4B-q4, thinking off, seeds: 0, 1, 2
+Per-seed values; mean ± sd [95% t-interval] across seeds. Named = original names; neutral = every character renamed X1, X2, ... with no name shared between stories.
+
+Accuracy (%)
+  Step-by-step reasoning (control)   named   47.0 ± 8.1 sd  [26.9, 67.1]  (n=3)
+                                     neutral 45.1 ± 4.3 sd  [34.3, 55.9]  (n=3)
+  List relations, then answer        named   10.4 ± 0.9 sd  [8.0, 12.7]  (n=3)
+                                     neutral 12.3 ± 1.4 sd  [8.8, 15.8]  (n=3)
+  Model matches its own lists        named   40.4 ± 0.9 sd  [38.1, 42.8]  (n=3)
+                                     neutral 41.8 ± 2.8 sd  [34.7, 48.9]  (n=3)
+  Code matches the lists             named   44.8 ± 1.3 sd  [41.7, 47.9]  (n=3)
+                                     neutral 43.2 ± 3.3 sd  [34.9, 51.4]  (n=3)
+
+Paired difference, neutral - named (points; same questions and seed)
+  Step-by-step reasoning (control)   -1.9 ± 12.3 sd  [-32.5, +28.7]  (n=3)
+                                     per seed: 0: +12.3, 1: -9.0, 2: -9.0
+  List relations, then answer        +1.9 ± 2.1 sd  [-3.2, +7.0]  (n=3)
+                                     per seed: 0: +4.1, 1: +1.6, 2: +0.0
+  Model matches its own lists        +1.4 ± 2.5 sd  [-4.9, +7.6]  (n=3)
+                                     per seed: 0: +0.8, 1: +4.1, 2: -0.8
+  Code matches the lists             -1.6 ± 4.3 sd  [-12.4, +9.1]  (n=3)
+                                     per seed: 0: +0.0, 1: -6.6, 2: +1.6
+
+Share of wrong answers that picked the look-alike (%)
+  Step-by-step reasoning (control)   named 59.0 ± 8.7 sd  [37.5, 80.5]  (n=3)
+                                     neutral 80.3 ± 2.1 sd  [75.1, 85.6]  (n=3)
+  List relations, then answer        named 91.7 ± 1.9 sd  [87.0, 96.3]  (n=3)
+                                     neutral 88.0 ± 1.4 sd  [84.4, 91.6]  (n=3)
+  Model matches its own lists        named 63.1 ± 2.6 sd  [56.7, 69.5]  (n=3)
+                                     neutral 56.1 ± 5.0 sd  [43.8, 68.4]  (n=3)
+
+Reading F1 of the extract lists: named 86.1 ± 0.2 sd  [85.5, 86.7]  (n=3), neutral 86.6 ± 0.4 sd  [85.5, 87.6]  (n=3)
+
+Reading the result: the name hypothesis predicts a large rise for 'list, then answer' and
+'model matches its own lists', a fall in the look-alike share, and little change for the
+step-by-step control and for code matching (code ignores names).

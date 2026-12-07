@@ -29,9 +29,10 @@ We test this on a new dataset of 397 four-choice questions generated from small 
 We compare relationship listing against generic step-by-step reasoning and two other controls of similar length, and we split failures into reading errors and matching errors.
 On the 122-question development split, no-model baselines score near or below chance (random 25.0\%, TF-IDF similarity 0\%).
 With Gemma~4 E4B, listing relationships before answering scores 7.4\%, 36.1 points below step-by-step reasoning (43.4\%).
-The listed relationships themselves are mostly correct (84.6\% F1), and code that matches the model's own lists scores 43.4\%; combining that code with step-by-step reasoning reaches 61.5\%.
+The listed relationships themselves are mostly correct (85.8\% F1), and code that matches the model's own lists scores 46.7\%; combining that code with step-by-step reasoning reaches 64.8\%.
 Explicit relationships help when code does the matching, but hurt when the model does.
-On the 275 held-out test questions the pattern holds: listing scores 9.8\% against 44.4\% for reasoning, and the hybrid scores 60.0\%.
+On the 275 held-out test questions the pattern holds: listing scores 9.8\% against 44.4\% for reasoning, and the hybrid scores 61.1\%.
+Over three sampled runs the hybrid's gain over reasoning holds for Gemma ($+16.4$ points), but with a second model, Qwen3 4B, whose relationship lists are much less accurate (74.7\% F1), the hybrid is no better than reasoning ($+3.0$).
 \end{abstract}
 
 \section{Introduction}
@@ -140,8 +141,8 @@ A checker parses every story back into its graph, confirms that exactly one cand
 Splits are assigned by hashing the graph, never at random, so no labelled structure appears in more than one split, and a question and its twin always share a split.
 Shapes (graphs with types removed) whose hash is divisible by 5 are held out entirely, and two settings (robots, theater) appear only in a held-out-domain split.
 Table~\ref{tab:splits} gives the sizes.
-All prompt development uses the dev split; the three test splits will be run once, after prompts are frozen.
-A 40-question sample has been exported for human checking of naturalness and of unintended second answers but has not yet been annotated.
+All prompt development uses the dev split; the three test splits were run once, after prompts were frozen.
+A 40-question sample (9 to 11 per story size, drawn from all splits) was annotated by two team members for the answer, naturalness (1--5) and whether more than one candidate fits; Section~\ref{sec:human} reports the results.
 
 \begin{table}[t]
 \centering
@@ -169,7 +170,8 @@ All & 85 & 101 & 101 & 110 & 397 \\
 \paragraph{Task and model.}
 Given a source story and four candidates, the system outputs the letter of the analogous candidate.
 We use Gemma~4 E4B (instruction-tuned, 4-bit Q4\_0 quantization) served locally by llama.cpp (build b12445) through its OpenAI-compatible chat endpoint, at temperature~0, with one independent request per question and no conversation history.
-The model's built-in ``thinking'' mode is turned off for the main results; Section~\ref{sec:thinking} reports a pilot with it on.
+The model's built-in ``thinking'' mode is turned off for the main results; Section~\ref{sec:thinking} reports a full dev run with it on.
+Section~\ref{sec:seeds} repeats the dev conditions over three sampling seeds and with a second model family, Qwen3~4B Instruct (2507), using the same prompts.
 
 \paragraph{Prompt conditions.}
 Every prompt shares the same body: a definition of analogy (``entities can be paired one-to-one so that every relationship \dots{} corresponds to a relationship of the same type and the same direction''), the six relation types with one-line definitions, the source story and the four lettered candidates.
@@ -204,10 +206,18 @@ hybrid & -- & -- (no new calls) & code, else model & extract\_code if it answers
 \paragraph{Parsing and code matching.}
 The answer is the last \texttt{Answer:} line; a reply without one, or cut off at the cap, counts as wrong.
 For extract\_llm we parse the triples under each story heading, map type names to the six types, and score them against the true graph (precision, recall, F1; each miss classed as reversed, wrong type or missing).
+The parser reads only the model's first pass over the five stories: a heading that returns to a story already listed starts a comparison, and its lines are skipped until a story not yet listed; a rewritten list (``So B:'') replaces the earlier one; when one line rewrites a triple (``(X, OBEYS, Y) $\to$ (X, AUTHORITY, Y)''), only the last form counts; and the type may be written first or names in capitals.
 extract\_code takes these parsed lists and runs a graph-isomorphism test between the source list and each candidate list (backtracking over character pairings, requiring every edge to keep its type and direction).
 It answers only when exactly one candidate matches and abstains otherwise.
 The hybrid uses extract\_code's answer when it exists and the cot answer otherwise; it requires no extra model calls.
 For map\_llm we find the known character names on either side of an arrow or equals sign under each candidate heading, and map\_code checks which candidate the pairing makes isomorphic to the source.
+
+\paragraph{Parser revision (added Dec 1).}\label{sec:parser}
+The parsing rules in the previous paragraph were revised on Dec 1, after the test run, when a second model (Qwen3 4B) wrote lists that the original parser misread: it compared stories inside its lists and rewrote triples mid-line.
+No model was rerun; every stored reply was re-parsed, and all numbers in this update use the revised parser.
+Only conditions that use parsed lists change (extract\_code, the hybrids, re-read, reading scores); answers written by the model do not.
+With the original parser the test results were: extract\_code 40.7\%, hybrid 60.0\%, hybrid\_reread 62.5\%.
+Re-read requests had been sent where the original parser abstained, so a few questions on which the revised parser abstains have no re-read (2 on dev, 2 on test) and fall back to reasoning.
 
 \paragraph{Evaluation.}
 The main metric is accuracy.
@@ -222,18 +232,20 @@ Following the course guidelines we compare against baselines that use no model a
 \emph{TF-IDF least similar} (the opposite rule);
 and \emph{closest word count}.
 
-\paragraph{Planned method changes.}
-Before freezing the prompts we will add:
-(i)~a two-step version of listing, in which the model writes the lists in one request and matches from the lists alone in a second;
-(ii)~a neutral-names version, in which character names in the lists are replaced by X1, X2, \dots{} before matching, to test whether the look-alike's shared names pull the model to it;
-(iii)~a re-read step for questions where code finds no match or several;
-(iv)~an embedding-similarity baseline; and
+\paragraph{Method additions (Nov 28 -- Dec 1).}
+Since the first update we added:
+(i)~a re-read step for questions where code finds no match or several (Section~\ref{sec:results});
+(ii)~a two-step version of listing (lists\_named), in which the model's lists from the extract reply are shown alone in a second request, worded like gold\_cot, and the model reasons step by step over them;
+(iii)~a neutral-names version of cot, extract and the two-step condition, in which every character is renamed X1, X2, \dots{} so that no name is shared between stories, to test whether the look-alike's shared names pull the model to it;
+(iv)~three repeated runs of the dev conditions at temperature 0.7 with sampling seeds 0--2, to measure run-to-run variation; and
 (v)~a second model family of similar size.
+The planned embedding-similarity baseline has not been run.
 
 \section{Evaluation and Results}
+\label{sec:results}
 
-All numbers below are on the 122 dev questions, with every condition run on all of them.
-The exception is the paragraph on test splits and Table~\ref{tab:test}, added on Nov 28.
+All numbers below are on the 122 dev questions, with every condition run on all of them, in a single run at temperature~0.
+The exceptions are the paragraph on test splits and Table~\ref{tab:test}, added on Nov 28, and the repeated runs from Section~\ref{sec:seeds} on, added on Dec 1.
 
 \begin{figure}[t]
 \centering
@@ -285,10 +297,10 @@ cot\_brief & 25.4 & 17.5--33.9 \\
 restate & 29.5 & 21.2--38.9 \\
 extract\_llm & 7.4 & 2.6--12.9 \\
 extract\_compare & 19.7 & 12.9--27.1 \\
-extract\_code & 43.4 & 34.7--52.4 \\
+extract\_code & 46.7 & 37.9--55.2 \\
 map\_llm & 44.3 & 35.3--53.3 \\
 map\_code & 42.6 & 33.9--52.1 \\
-hybrid & \textbf{61.5} & 52.8--70.0 \\
+hybrid & \textbf{64.8} & 56.5--73.2 \\
 \midrule
 gold\_llm (true relations) & 45.9 & 37.2--54.5 \\
 gold\_cot (true relations) & 70.5 & 62.6--78.2 \\
@@ -302,39 +314,39 @@ gold\_cot (true relations) & 70.5 & 62.6--78.2 \\
 Listing relationships and then answering scores 7.4\%, the only condition well below chance.
 It is 36.1 points below step-by-step reasoning (95\% CI $-46.3$ to $-26.2$; listing alone was right on 1 question, reasoning alone on 45), 22.1 points below restating ($-30.8$ to $-14.2$) and 18.0 below brief reasoning ($-26.3$ to $-10.2$).
 Length does not explain this: brief reasoning (374 words on average) and restating (621) both beat list-and-compare (522).
-After listing, 104 of the 113 wrong answers are the look-alike, and correct lists do not help: when all five lists were correct, the model answered correctly in only 2 of 32 questions.
+After listing, 104 of the 113 wrong answers are the look-alike, and correct lists do not help: when all five lists were correct, the model answered correctly in only 2 of 36 questions.
 
 \paragraph{Q1: reading and matching fail about equally.}
-Reading only (extract\_code, 43.4\%) and matching only (gold\_llm, 45.9\%) differ by 2.5 points (95\% CI $-11.1$ to $+15.3$), but on different questions (34 versus 31 solved by only one of the two).
-The model's lists reach 85.6\% precision and 83.6\% recall, yet one error in any of five stories breaks code matching, so all five stories are read correctly in only 26.7\% of questions.
-Of 345 missed relationships, 203 are reversed, 95 have the wrong type and 47 are missing.
-Reversals concentrate in passive-style sentences: the model misses 37.5\% of relationships written with the receiver first, against 6.2\% of active ones, which suggests it assigns direction by word order.
+Reading only (extract\_code, 46.7\%) and matching only (gold\_llm, 45.9\%) differ by 0.8 points (95\% CI $-13.7$ to $+11.9$ for matching minus reading), but on different questions (31 solved only by matching, 32 only by reading).
+The model's lists reach 85.9\% precision and 85.8\% recall, yet one error in any of five stories breaks code matching, so all five stories are read correctly in only 29.5\% of questions.
+Of 305 missed relationships, 208 are reversed, 94 have the wrong type and 3 are missing.
+Reversals concentrate in passive-style sentences: the model misses 34.1\% of relationships written with the receiver first, against 4.4\% of active ones, which suggests it assigns direction by word order.
 In matching, the most common wrong pick given true relationships is the direction flip (36 of 66), and reasoning over the true relationships raises accuracy from 45.9\% to 70.5\%.
 
 \paragraph{Role binding and the hybrid.}
 When asked to pair characters first (map\_llm), the model's pairing for the true match was fully correct in 45.6\% of questions; when it was right the model answered correctly 82.7\% of the time, and when it was wrong 14.5\%.
 This points to role binding as the step that decides the answer.
-Letting code do the matching on the model's own lists, and falling back to step-by-step reasoning when code abstains, gives 61.5\%: 18.0 points above reasoning alone (95\% CI $+10.1$ to $+26.5$).
-Code answers 63 questions and is right on 84.1\% of them.
+Letting code do the matching on the model's own lists, and falling back to step-by-step reasoning when code abstains, gives 64.8\%: 21.3 points above reasoning alone (95\% CI $+13.8$ to $+29.3$).
+Code answers 65 questions and is right on 87.7\% of them.
 The hybrid rule was chosen after seeing dev results, so it must be confirmed on the test splits.
 
 \paragraph{Re-reading the lists (added Nov 28).}
-Most of the hybrid's errors come from questions where code abstains and the model falls back to reasoning (36.4\% right).
+Most of the hybrid's errors come from questions where code abstains and the model falls back to reasoning (38.6\% right).
 We added one step in between: when code finds no single match, the model is shown its own lists, told that at least one relationship is probably wrong, reminded how passive-style sentences encode direction, and asked to write corrected lists without choosing an answer; code then matches again, and only if it still abstains does the hybrid fall back to reasoning (hybrid\_reread).
-On dev the re-read was sent for 59 questions, raised reading F1 on them from 77.5\% to 86.5\%, and let code answer 15 more questions (14 right).
-Hybrid\_reread scores 68.0\% (60.2--76.2), $+6.6$ points over the hybrid ($+2.5$ to $+11.2$; 8 questions gained, none lost), within 2.5 points of reasoning over the true relationships.
-It costs about 1,890 tokens per question against 1,670 for the hybrid (estimated prompt plus reply), so correct answers per thousand tokens are unchanged (0.36 versus 0.37).
+On dev, code abstains on 57 questions, 55 of which have a re-read; there the re-read raised reading F1 from 78.4\% to 86.1\% and let code answer 13 more questions (12 right).
+Hybrid\_reread scores 71.3\% (63.2--79.2), $+6.6$ points over the hybrid ($+2.5$ to $+11.2$; 8 questions gained, none lost), and is level with reasoning over the true relationships ($+0.8$, $-10.3$ to $+11.9$).
+It costs about 1,860 tokens per question against 1,650 for the hybrid (estimated prompt plus reply), so correct answers per thousand tokens are almost unchanged (0.38 versus 0.39).
 The re-read prompt was written after inspecting dev errors.
 
 \paragraph{Test splits (added Nov 28).}
-With the prompts frozen, we ran direct, cot, extract and gold\_llm once on all 275 test questions, and the re-read step on the 133 test questions where code abstained (Table~\ref{tab:test}).
+With the prompts frozen, we ran direct, cot, extract and gold\_llm once on all 275 test questions, and the re-read step on the 133 test questions where code, with the original parser, abstained (Table~\ref{tab:test}).
 The dev findings hold.
 Listing before answering is again far below reasoning (9.8\% versus 44.4\%; $-34.5$ points, $-40.9$ to $-28.2$; 6 questions right only after listing, 101 right only after reasoning).
-The hybrid scores 60.0\% (53.9--65.6), $+15.6$ points over reasoning ($+9.7$ to $+21.9$), and stays between 57\% and 62\% on every split, including unseen graph shapes and unseen settings.
-Reading only and matching only again differ little (40.7\% versus 46.5\%; $+5.8$, $-1.8$ to $+13.5$).
-The re-read gain shrinks: hybrid\_reread scores 62.5\% (56.4--68.1), $+2.5$ points over the hybrid ($-0.4$ to $+5.5$; 12 gained, 5 lost).
-The re-read still improves reading (F1 77.3\%$\to$84.4\%), but the matches it produces are right 73.5\% of the time against 93.3\% on dev, so the dev gain was partly fitted to dev errors.
-Re-read is therefore a small, uncertain improvement at about 180 extra tokens per question; the hybrid without it is slightly more efficient on test (0.33 versus 0.31 correct per thousand tokens).
+The hybrid scores 61.1\% (55.3--66.8), $+16.7$ points over reasoning ($+11.0$ to $+23.0$), and stays between 57\% and 63\% on every split, including unseen graph shapes and unseen settings.
+Reading only and matching only again differ little (44.0\% versus 46.5\%; $+2.5$, $-5.1$ to $+10.4$).
+The re-read gain shrinks: hybrid\_reread scores 63.3\% (57.3--68.8), $+2.2$ points over the hybrid ($-0.7$ to $+5.0$; 11 gained, 5 lost).
+The re-read still improves reading (F1 77.4\%$\to$84.7\%), but the matches it produces are right 72.7\% of the time against 92.3\% on dev, so the dev gain was partly fitted to dev errors.
+Re-read is therefore a small, uncertain improvement at about 150 extra tokens per question; the hybrid without it is slightly more efficient on test (0.34 versus 0.33 correct per thousand tokens).
 
 \begin{table*}[t]
 \centering
@@ -347,23 +359,23 @@ Condition & Dev & Familiar & Held-out shape & Held-out setting & All test & 95\%
 direct & 21.3 & 22.1 & 15.0 & 32.9 & 23.3 & 18.3--28.4 \\
 cot & 43.4 & 45.5 & 43.3 & 42.9 & 44.4 & 38.1--50.4 \\
 extract\_llm & 7.4 & 11.0 & 8.3 & 8.6 & 9.8 & 6.3--13.5 \\
-extract\_code & 43.4 & 40.7 & 41.7 & 40.0 & 40.7 & 35.1--46.5 \\
-hybrid & 61.5 & 60.7 & 61.7 & 57.1 & \textbf{60.0} & 53.9--65.6 \\
-hybrid\_reread & 68.0 & 63.4 & 63.3 & 60.0 & \textbf{62.5} & 56.4--68.1 \\
+extract\_code & 46.7 & 45.5 & 41.7 & 42.9 & 44.0 & 38.2--49.8 \\
+hybrid & 64.8 & 63.4 & 60.0 & 57.1 & \textbf{61.1} & 55.3--66.8 \\
+hybrid\_reread & 71.3 & 65.5 & 61.7 & 60.0 & \textbf{63.3} & 57.3--68.8 \\
 \midrule
 gold\_llm (true relations) & 45.9 & 51.7 & 35.0 & 45.7 & 46.5 & 40.4--53.1 \\
 \bottomrule
 \end{tabular}
-\caption{Accuracy (\%) on dev and on the three test splits, run once with frozen prompts. Familiar: seen shapes and settings, unseen structures; held-out shape: graph shapes in no other split; held-out setting: source or true match set in robots or theater. gold\_cot was run on dev only.}
+\caption{Accuracy (\%) on dev and on the three test splits, run once with frozen prompts; extract\_code and the hybrids rescored with the revised parser (Section~\ref{sec:parser}). Familiar: seen shapes and settings, unseen structures; held-out shape: graph shapes in no other split; held-out setting: source or true match set in robots or theater. gold\_cot was run on dev only.}
 \label{tab:test}
 \end{table*}
 
 \paragraph{Abstentions.}
 Table~\ref{tab:abstain} gives the share of questions each method left without an answer, which is scored as wrong.
 Model-answered conditions almost always answer; their abstentions are replies cut off at the token cap or with no readable letter.
-Code abstains by design when the lists match no candidate or several: it does so on about half of the questions in every split (48.4\% on dev and on test), mostly because no candidate matches (111 of the 133 test abstentions; 17 have several matches and 5 lists could not be parsed).
-After a re-read, code still abstains on about three quarters of those questions (74.4\% on test), so re-reading recovers only about one abstention in four.
-Because both hybrids fall back to reasoning, they abstain only when the reasoning reply is also cut off (1.8\% on test).
+Code abstains by design when the lists match no candidate or several: it does so on just under half of the questions in every split (46.7\% on dev, 45.8\% on test), mostly because no candidate matches (110 of the 126 test abstentions; the other 16 have several matches, and every list is parsed).
+After a re-read, code still abstains on about three quarters of those questions (73.4\% on test), so re-reading recovers only about one abstention in four.
+Because both hybrids fall back to reasoning, they abstain only when the reasoning reply is also cut off (1.5\% on test).
 
 \begin{table*}[t]
 \centering
@@ -375,40 +387,104 @@ Method & Dev & Familiar & Held-out shape & Held-out setting & All test \\
 direct & 0.0 & 0.0 & 0.0 & 0.0 & 0.0 \\
 cot & 4.1 & 4.1 & 3.3 & 5.7 & 4.4 \\
 extract\_llm & 0.0 & 0.0 & 1.7 & 0.0 & 0.4 \\
-extract\_code & 48.4 & 49.7 & 48.3 & 45.7 & 48.4 \\
-reread\_code$^\dagger$ & 74.6 & 73.6 & 75.9 & 75.0 & 74.4 \\
-hybrid & 0.8 & 1.4 & 1.7 & 2.9 & 1.8 \\
-hybrid\_reread & 0.8 & 1.4 & 1.7 & 2.9 & 1.8 \\
+extract\_code & 46.7 & 46.2 & 48.3 & 42.9 & 45.8 \\
+reread\_code$^\dagger$ & 76.4 & 72.7 & 75.0 & 73.3 & 73.4 \\
+hybrid & 0.8 & 0.7 & 1.7 & 2.9 & 1.5 \\
+hybrid\_reread & 0.8 & 0.7 & 1.7 & 2.9 & 1.5 \\
 \midrule
 gold\_llm & 0.0 & 0.0 & 0.0 & 0.0 & 0.0 \\
 gold\_cot & 11.5 & -- & -- & -- & -- \\
 \bottomrule
 \end{tabular}
-\caption{Share of questions with no answer (\%), scored as wrong. $^\dagger$Out of the questions sent to re-read, i.e.\ those where extract\_code abstained (59 dev, 133 test).}
+\caption{Share of questions with no answer (\%), scored as wrong. $^\dagger$Out of the questions where extract\_code abstains and a re-read was sent (55 dev, 124 test).}
 \label{tab:abstain}
 \end{table*}
 
 \paragraph{Significance: hybrid versus step-by-step reasoning.}
 We test each paired difference with McNemar's exact test on the questions only one method answered correctly, and with a permutation test that flips the sign of each paraphrase group's difference so reworded twins stay together (20,000 draws); both give nearly the same $p$-values.
-The hybrid beats reasoning on dev (27 versus 5 questions, $p<0.001$) and on test (57 versus 14, $p<0.001$), and separately on every test split: familiar ($p<0.001$), held-out shape ($p=0.013$) and held-out setting ($p=0.031$).
-The re-read gain over the hybrid is significant on dev (8 versus 0, $p=0.008$) but not on test (12 versus 5, $p=0.14$), nor on any single test split ($p\geq0.38$).
+The hybrid beats reasoning on dev (29 versus 3 questions, $p<0.001$) and on test (59 versus 13, $p<0.001$), and separately on every test split: familiar ($p<0.001$), held-out shape ($p=0.021$) and held-out setting ($p=0.031$).
+The re-read gain over the hybrid is significant on dev (8 versus 0, $p=0.008$) but not on test (11 versus 5, $p=0.21$), nor on any single test split ($p\geq0.54$).
 
 \paragraph{Story size and answer position.}
-Accuracy falls with story size for every model-matched condition (cot: 81\%, 41\%, 29\%, 22\% for 2 to 5 relationships), while code matching stays roughly flat from 2 to 4 relationships (47\%, 52\%, 48\%), so matching rather than reading becomes harder as stories grow.
+Accuracy falls with story size for every model-matched condition (cot: 81\%, 41\%, 29\%, 22\% for 2 to 5 relationships), while code matching stays roughly flat from 2 to 4 relationships (50\%, 56\%, 48\%), so matching rather than reading becomes harder as stories grow.
 Moving every candidate two places changes direct accuracy by $+2.5$ points ($-7.3$ to $+12.0$) and gold\_llm accuracy by $+1.6$ ($-7.3$ to $+10.8$), so position bias \citep{zheng2024} is small here.
 
-\paragraph{Pilot with thinking on.}
+\paragraph{Repeated runs (added Dec 1).}
+\label{sec:seeds}
+The results above are single runs at temperature~0.
+To measure run-to-run variation we reran the dev conditions three times at temperature 0.7 with sampling seeds 0, 1 and 2, and report the mean and standard deviation across seeds, with a 95\% $t$-interval ($n=3$) for differences (Table~\ref{tab:seeds}).
+For Gemma the conclusions do not change.
+The hybrid scores 63.4\% (59.0, 65.6 and 65.6 in the three runs), consistent with 64.8\% in the temperature-0 run, and beats step-by-step reasoning in every run ($+16.4 \pm 4.3$ points; $+5.6$ to $+27.2$).
+Listing then answering stays far below reasoning in every run (10.4\% versus 47.0\%).
+Step-by-step reasoning varies most between runs (47.0 $\pm$ 8.1), which is why single-run differences of a few points should not be over-read.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength\tabcolsep{4pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{Gemma~4 E4B} & Qwen3 4B \\
+\cmidrule(lr){2-3}
+Condition & thinking off & thinking on & thinking off \\
+\midrule
+direct & 21.3 $\pm$ 3.8 & 60.7 $\pm$ 0.8 & 18.9 $\pm$ 2.2 \\
+cot & 47.0 $\pm$ 8.1 & 65.6 $\pm$ 5.7 & 47.0 $\pm$ 5.5 \\
+extract\_llm & 10.4 $\pm$ 0.9 & 47.5 $\pm$ 3.3 & 20.2 $\pm$ 2.1 \\
+extract\_code & 44.8 $\pm$ 1.3 & 83.9 $\pm$ 2.5 & 19.4 $\pm$ 0.5 \\
+hybrid & \textbf{63.4} $\pm$ 3.8 & \textbf{89.1} $\pm$ 2.1 & \textbf{50.0} $\pm$ 4.9 \\
+hybrid\_reread & 68.0 $\pm$ 4.3 & -- & 54.1 $\pm$ 5.0 \\
+gold\_llm & 37.2 $\pm$ 7.6 & 80.6 $\pm$ 5.2 & 33.1 $\pm$ 1.7 \\
+gold\_cot & 65.6 $\pm$ 3.0 & -- & 68.0 $\pm$ 1.4 \\
+\midrule
+hybrid $-$ cot (points) & $+16.4 \pm 4.3$ & $+23.5 \pm 5.3$ & $+3.0 \pm 3.1$ \\
+reading F1 & 86.1 $\pm$ 0.2 & 96.1 $\pm$ 0.5 & 74.7 $\pm$ 0.7 \\
+all five lists right & 28.4 $\pm$ 1.9 & 67.8 $\pm$ 2.9 & 7.4 $\pm$ 1.4 \\
+\bottomrule
+\end{tabular}
+\caption{Dev accuracy (\%), mean $\pm$ standard deviation over three runs (temperature 0.7, seeds 0--2). Thinking on allows up to 12,000 output tokens. -- = not run.}
+\label{tab:seeds}
+\end{table}
+
+\paragraph{Second model family (added Dec 1).}
+Qwen3~4B Instruct (2507), with thinking off, reasons as well as Gemma on the stories (cot 47.0\% for both) and on the true relationships (gold\_cot 68.0\% versus 65.6\%), but it reads relationships much worse: reading F1 is 74.7\% against 86.1\%, and all five lists are right in only 7.4\% of replies against 28.4\%.
+Both models reverse about 30\% of passive-style relationships (Qwen 32.1\%, Gemma 28.3\%), but Qwen also misses 13.3\% of relationships in active sentences (Gemma 4.2\%), mostly by choosing the wrong type, and sometimes invents or misspells names.
+Code matching on Qwen's lists therefore scores only 19.4\%, and the hybrid's gain over reasoning shrinks to $+3.0 \pm 3.1$ points ($-4.7$ to $+10.7$).
+Listing then answering again trails reasoning ($-26.8$ points).
+So the hybrid's benefit depends on reading quality: it helps when the model's lists are accurate enough for code to match them.
+Qwen often compares stories inside its lists and rewrites triples mid-line; reading these lists required the parser revision of Section~\ref{sec:parser}, without which code matching scored 8.5\%.
+
+\paragraph{Neutral names and two-step listing (added Dec 1).}
+If the look-alike wins because it shares the source's names, renaming every character X1, X2, \dots{} with no name shared between stories should help listing most.
+It does not: with Gemma, listing then answering moves from 10.4\% to 12.3\% ($+1.9 \pm 2.1$; $-3.2$ to $+7.0$), and the look-alike still takes 88.0\% of its wrong answers (91.7\% with names).
+Step-by-step reasoning ($-1.9$; $-32.5$ to $+28.7$) and code matching ($-1.6$; $-12.4$ to $+9.1$) do not change either.
+Shared names are therefore not what draws the model to the look-alike; the model fails to notice the one structural edit.
+Splitting listing into two requests helps far more than renaming: when the model reasons step by step over its own lists in a second request (lists\_named), accuracy is 40.4\% $\pm$ 0.9, against 10.4\% when it lists and answers in one reply, though still below reasoning over the true relationships (65.6\%).
+
+\paragraph{Thinking on (full dev run, added Dec 1).}
 \label{sec:thinking}
 Gemma~4 can reason in a hidden ``thinking'' channel before replying.
-On a pilot of 21 dev questions (10 of them with only two relationships, so easier than the full split) and a 6000-token cap, thinking raised every condition by 19 to 48 points (cot 61.9\%$\to$90.5\%, extract\_llm 4.8\%$\to$52.4\%), raised reading F1 to 95.6\%, and nearly removed passive-sentence errors (1.8\% missed).
-Listing still trailed step-by-step reasoning by 38.1 points ($-60.9$ to $-17.4$).
-We treat this as preliminary until the full dev split is run with thinking on.
+Run on the full dev split (three runs, up to 12,000 output tokens), thinking raises every condition (Table~\ref{tab:seeds}): direct 21.3\%$\to$60.7\%, cot 47.0\%$\to$65.6\%, listing 10.4\%$\to$47.5\%, code matching 44.8\%$\to$83.9\% and the hybrid 63.4\%$\to$89.1\%.
+Reading becomes nearly perfect (F1 96.1\%; 3.9\% of passive-style relationships missed instead of 32.7\%), which is why code matching gains most.
+The ordering of methods is unchanged: listing still trails reasoning (by 18.0 points), and the hybrid still beats it ($+23.5$).
+Scoring replies longer than 6000 tokens as cut off, the budget of an earlier 21-question pilot, changes the hybrid by less than one point (88.8\%).
 
-\paragraph{Limitations so far.}
-Results come from one small model, one prompt wording per condition, templated rather than natural text, and the dev split only.
-4.1\% of cot replies and 11.5\% of gold\_cot replies reached the 3000-token cap and count as wrong.
-Labels are verified by code but not yet by human annotators.
-Update (Nov 28): the test splits have now been run for five conditions; gold\_cot and the other controls remain dev-only, and token costs are estimated from prompt length because only reply tokens are recorded.
+\paragraph{Human annotation (added Dec 1).}
+\label{sec:human}
+Two team members annotated the 40-question review sample; four AI models (Claude, GPT, Gemini, Astra) annotated the same sheet.
+The annotators disagreed sharply on answers: one agreed with the generated key on all 40 questions, the other on 16 (40\%), and their answers agree only slightly (Cohen's $\kappa=0.19$).
+The second annotator's 24 differing answers were mostly the type-swap (13) and direction-flip (9) distractors, the same one-edit changes the models miss; the AI annotators agreed with the key on 39 or 40 questions each (Fleiss' $\kappa=0.98$ among them).
+The key is therefore solvable, but one-edit distractors are easy to miss even for a person, and with two annotators human accuracy on the task remains uncertain.
+Both annotators rated the stories as fairly unnatural (means 2.30 and 2.33 on a 1--5 scale; weighted $\kappa=0.97$), with naturalness falling as stories grow (2.44 at two relationships, 1.50 at five); the AI annotators rated them higher (means 3.25 to 4.50).
+The two annotators flagged 9 and 5 questions as having more than one fitting candidate; among the AI annotators only GPT flagged one (q0297), where it also chose the direction flip.
+
+\paragraph{Limitations.}
+Results come from two small models, one per family, with one prompt wording per condition and templated rather than natural text.
+The repeated runs, the second model, neutral names and thinking on cover the dev split only, and the test splits were run once, for five conditions; gold\_cot and the other controls remain dev-only.
+4.1\% of cot replies and 11.5\% of gold\_cot replies in the temperature-0 run reached the 3000-token cap and count as wrong.
+The list parser was revised after the test run (Section~\ref{sec:parser}).
+Token costs are estimated from prompt length because only reply tokens are recorded.
+Human annotation covers 40 questions and two annotators who disagree on answers, and the stories they flagged as having a second fitting candidate have not yet been rechecked.
 
 \section{Work Plan}
 
@@ -421,21 +497,22 @@ Update (Nov 28): the test splits have now been run for five conditions; gold\_co
 \item Nov 18: thinking-on pilot (21 questions); notebook for running on a cloud GPU.
 \item Nov 23: no-model baselines; this update.
 \item Nov 28: re-read step on dev; prompts frozen; test splits run once (direct, cot, extract, gold\_llm and re-read; 1,233 model replies).
+\item Nov 30 -- Dec 1: three repeated dev runs at temperature 0.7 for Gemma with thinking off and on; neutral-name and two-step conditions; second model family (Qwen3 4B); human and AI annotation of the 40-question review sample.
+\item Dec 1: list parser revised after Qwen3 4B replies exposed format cases it misread; all stored replies rescored, no model rerun (Section~\ref{sec:parser}).
 \end{itemize}
 
 \paragraph{Remaining milestones.}
 \begin{enumerate}
 \setlength\itemsep{0pt}
-\item \textbf{By Nov 30.} Team decisions: hybrid as the main pipeline; keep stories of up to 5 relationships or return to 2--3 as proposed. Add the two-step, neutral-name and re-read conditions and the embedding baseline on dev. Annotate the 40-question review sample (two annotators).
-\item \textbf{By Dec 4.} Full thinking-on dev run on a cloud GPU. Rerun cut-off replies with a higher cap. Freeze all prompts.
-\item \textbf{By Dec 8.} Run the three test splits once with the frozen prompts, with Gemma and a second model family of similar size.
+\item \textbf{By Dec 8.} Recheck the questions the annotators flagged as having a second fitting candidate. Rerun cut-off replies with a higher cap. Add the embedding-similarity baseline. Decide whether to run Qwen3 4B on the test splits.
 \item \textbf{By Dec 12.} Error analysis, comparison with related work, final report.
 \end{enumerate}
 
 \paragraph{Reflection.}
 Generating stories from graphs made the dataset quick to build and every label checkable by code.
 Getting reliable model outputs took longer than the dataset: the first pilot lost 47.5\% of reasoning replies to the output cap, the model's hidden reasoning mode returned empty replies until it was turned off, and the model ignored the requested format for character pairings, which required a new parser.
-A full dev run with thinking on would take about 8 hours on our laptop GPU, so we plan the remaining runs on a cloud GPU and keep a buffer before the test run.
+A full dev run with thinking on takes about 8 hours on our laptop GPU.
+A second model family exposed how much our results depended on one model's output format: Qwen3 4B's lists needed a revised parser before code could read them.
 
 \bibliography{references}
 

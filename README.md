@@ -143,6 +143,34 @@ harmony-format models) is removed before scoring and flagged in the results row.
 thinking off is preferred so that every model is compared under the same conditions; report
 which setting you used.
 
+### Seeded follow-up experiments
+
+`python -m relmap.experiments` runs four follow-ups over several seeds (default 0–4) and writes
+`results/seeds/summary_*.txt` and `docs/figures/seeds/*.png`. Each seed is sent as the request's
+sampling seed at temperature 0.7 (at temperature 0 every seed would give the same reply), with one
+results file per model, thinking setting and seed under `results/seeds/`. Every experiment reruns
+its own baselines under the same seeds, so comparisons are paired within seed; across seeds the
+summaries give mean, sd and a 95% t-interval. Runs resume like `evaluate run`.
+
+| Experiment | Conditions | Question |
+|---|---|---|
+| `neutral` | `cot`, `cot_neutral`, `extract`, `extract_neutral`, then `lists_named`, `lists_neutral` | Does renaming every character X1, X2, ... (no name shared between stories) raise accuracy and remove the look-alike's pull? |
+| `family` | `direct`, `cot`, `extract`, `gold`, `gold_cot`, then `reread` | Do the main contrasts hold on a second model? `plot family --models a,b` compares models. |
+| `thinking` | `direct`, `cot`, `extract`, `gold`, `map`, thinking off and on | Full dev run with thinking on (12,000-token budget, also scored as if capped at 6,000 like the pilot) |
+| `annotators` | none (no model calls) | Human review sheets against the AI annotators and the key; seeds are bootstrap seeds |
+
+```bash
+python -m relmap.experiments check --model gemma-4-E4B-q4 --thinking on       # writes nothing
+python -m relmap.experiments run neutral --model gemma-4-E4B-q4 --base-url http://127.0.0.1:8080/v1
+python -m relmap.experiments plot family --models gemma-4-E4B-q4,qwen3-4b-instruct-2507
+python -m relmap.experiments annotators --human Ann1=sheet.xlsx [--ai Claude=claude.csv ...]
+```
+
+Without `--ai` sheets, the AI annotators' answers are rebuilt from `results/review_agreement_ai.txt`
+(exact for answers; per-item naturalness is then not available). For llama.cpp the driver sends
+`chat_template_kwargs.enable_thinking` and `cache_prompt: false` with every request; pass
+`--plain-api` for hosted APIs.
+
 ## Conditions
 
 All prompts share the same analogy rule and list of relationship types and end with
@@ -221,6 +249,7 @@ TF-IDF most similar 0.0% (it always picks the look-alike), least similar 28.7%.
 | `relmap/review_agreement.py` | agreement between review sheets and with the key |
 | `relmap/baselines.py` | no-model baselines |
 | `relmap/significance.py` | McNemar and permutation tests between conditions, per split |
+| `relmap/experiments.py` | seeded follow-ups (neutral names, second model, thinking, human vs AI annotators): runs, summaries, figures |
 | `relmap/dashboard.py` | live browser view of a results file during a run |
 | `paper/` | project-update paper (ACL LaTeX), figure script |
 | `data/questions.jsonl` | the dataset |

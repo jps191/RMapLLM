@@ -9,6 +9,7 @@ tools/
 *.log
 *.bak
 results/mock*.jsonl
+results/seeds/mock*/
 
 # Python
 __pycache__/
