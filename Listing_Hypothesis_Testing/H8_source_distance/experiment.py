@@ -89,7 +89,7 @@ def stage_a(args):
     C.xp.grouped_hbars(ax, [f"Gap: {lab}" for lab in TERCILES], series, {f"Gap: {k}": v for k, v in vals.items()},
                        f"% of replies (terciles within each story size); bars = mean of {len(seeds)} seeds, dots = seeds",
                        chance=25)
-    C.xp.legend(fig, ax, series, [C.BLUE, C.ORANGE])
+    C.xp.legend(fig, ax, series, [C.MAROON, C.GOLD])
     ax.set_title("H8 Stage A: accuracy by words between the source list and the answer", loc="left", pad=22)
     return lines, [C.save(fig, FOLDER, "h8_stageA_by_distance", args.ref_model)], t
 
@@ -127,7 +127,7 @@ def stage_b(args):
     series = ["Accuracy", "Picked the look-alike"]
     C.xp.grouped_hbars(ax, [lab for _, lab in conds], series, vals,
                        f"% of questions; bars = mean of {len(new)} seeds, line = 95% CI, dots = seeds", chance=25)
-    C.xp.legend(fig, ax, series, [C.BLUE, C.ORANGE])
+    C.xp.legend(fig, ax, series, [C.MAROON, C.GOLD])
     ax.set_title("H8 Stage B: does bringing the source list next to the answer help?", loc="left", pad=22)
     return lines, [C.save(fig, FOLDER, "h8_stageB_source_position", args.model)], t["extract_source_last"]
 

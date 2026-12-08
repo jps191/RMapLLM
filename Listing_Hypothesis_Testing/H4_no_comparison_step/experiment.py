@@ -63,12 +63,22 @@ def stage_a(args):
               f"- Accuracy, comparison minus nothing: {C.fmt_test(t)}",
               "- Observational only: the model may write a comparison when a question looks easy, so this cannot "
               "show cause. Stage B does."]
+    series = ["Share of replies", "Accuracy", "Picked the look-alike"]
+    tests = {}
+    for key, lab in CLASSES:   # same quantities as the table, as pooled items for the bootstrap interval
+        ps = lambda v: {s: x for s, x in zip(seeds, v) if x is not None}
+        tests[lab] = {
+            "Share of replies": C.mean_test([(x[0], float(x[1] == key)) for s in seeds for x in rows[s]],
+                                            ps(vals[lab]["Share of replies"])),
+            "Accuracy": C.mean_test([(x[0], float(x[2])) for s in seeds for x in rows[s] if x[1] == key],
+                                    ps(vals[lab]["Accuracy"])),
+            "Picked the look-alike": C.mean_test([(x[0], float(x[3])) for s in seeds for x in rows[s] if x[1] == key],
+                                                 ps(vals[lab]["Picked the look-alike"]))}
     plt = C.plt_setup()
     fig, ax = plt.subplots(figsize=(6.2, 3.0))
-    series = ["Share of replies", "Accuracy", "Picked the look-alike"]
-    C.xp.grouped_hbars(ax, [lab for _, lab in CLASSES], series, vals,
-                       f"%; bars = mean of {len(seeds)} seeds, line = 95% CI, dots = seeds")
-    C.xp.legend(fig, ax, series, [C.BLUE, C.ORANGE, C.AQUA])
+    C.boot_hbars(ax, [lab for _, lab in CLASSES], series, tests,
+                 f"%; bars = pooled mean of {len(seeds)} seeds, {C.BOOT_NOTE}")
+    C.xp.legend(fig, ax, series, [C.MAROON, C.GOLD, C.GOLD_LIGHT])
     ax.set_title("H4 Stage A: list-then-answer replies, by what follows the lists", loc="left", pad=22)
     return lines, [C.save(fig, FOLDER, "h4_stageA_post_list_text", args.ref_model)], t
 
@@ -76,20 +86,28 @@ def stage_a(args):
 def interaction_plot(ax, new):
     cells = {("Same reply", 0): "ctl_extract", ("Same reply", 1): "extract_cot",
              ("Second request", 0): "lists_direct", ("Second request", 1): "ctl_lists_named"}
-    for k, (setting, color) in enumerate((("Same reply", C.ORANGE), ("Second request", C.BLUE))):
+    for k, (setting, color) in enumerate((("Same reply", C.GOLD), ("Second request", C.MAROON))):
         means = []
+        off = (k - 0.5) * 0.06   # small horizontal offset so the two settings' intervals do not overlap
         for x in (0, 1):
-            per = [np.mean([r["correct"] for r in by[cells[(setting, x)]].values()]) * 100 for by in new.values()]
-            means.append(np.mean(per))
-            ax.scatter([x + (k - 0.5) * 0.06] * len(per), per, s=12, color="white", edgecolor=color, zorder=3)
-        ax.plot([0, 1], means, color=color, linewidth=2, marker="o", label=setting)
+            t = C.boot(new, cells[(setting, x)])
+            m, lo, hi = t["diff"] * 100, t["ci"][0] * 100, t["ci"][1] * 100
+            means.append(m)
+            ax.plot([x + off, x + off], [lo, hi], color=color, linewidth=1.4, zorder=2)   # bootstrap 95% CI
+            for yv in (lo, hi):
+                ax.plot([x + off - 0.025, x + off + 0.025], [yv, yv], color=color, linewidth=1.4, zorder=2)
+            per = [v * 100 for v in t["per_seed"].values()]
+            ax.scatter([x + off + 0.05] * len(per), per, s=12, color="white", edgecolor=color, zorder=3)
+        ax.plot([0 + off, 1 + off], means, color=color, linewidth=2, marker="o", label=setting, zorder=4)
         for x, m in zip((0, 1), means):
-            ax.text(x + 0.05, m, f"{m:.1f}", va="center", fontsize=7, color=C.INK2)
+            ax.text(x + 0.1, m, f"{m:.1f}", va="center", fontsize=7, color=C.INK2)
     ax.axhline(25, color=C.INK2, linestyle=(0, (3, 2)), linewidth=0.7)
     ax.set_xticks([0, 1], ["No reasoning after the lists", "Step-by-step after the lists"])
     ax.set_xlim(-0.3, 1.4)
     ax.set_ylim(0, 100)
     ax.set_ylabel("Accuracy (%)")
+    ax.set_xlabel("Vertical bars = 95% bootstrap CI over paraphrase groups, seeds pooled; dots = seeds",
+                  fontsize=7, color=C.INK2)
     ax.legend(frameon=False, fontsize=7, loc="upper left")
     C.xp.style(ax, "y")
 

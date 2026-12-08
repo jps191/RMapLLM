@@ -156,7 +156,7 @@ def stage_a(args, qs):
         se = [fits[c][1][0] for c, _ in STAGE_A if c in fits]
         C.coef_plot(ax, labs, est, [e - 1.96 * s for e, s in zip(est, se)], [e + 1.96 * s for e, s in zip(est, se)],
                     "Line-alignment coefficient (log-odds of being picked, 0 = no effect); line = 95% CI",
-                    colors=[C.ORANGE, C.BLUE, C.AQUA, C.INK2][:len(labs)])
+                    colors=[C.GOLD, C.MAROON, C.GOLD_LIGHT, C.INK2][:len(labs)])
         ax.set_title("H1 Stage A: does a candidate's line alignment with the source predict the pick?", loc="left")
         figs.append(C.save(fig, FOLDER, "h1_stageA_alignment_coefficient", args.ref_model))
 
@@ -166,7 +166,7 @@ def stage_a(args, qs):
                            {f"{k} (n={counts[k]})": vals[k] for k, _ in BINS},
                            f"True match picked (%); bars = mean of {len(ref)} seeds, line = 95% CI, dots = seeds",
                            chance=25)
-        C.xp.legend(fig, ax, series, [C.BLUE, C.ORANGE, C.AQUA])
+        C.xp.legend(fig, ax, series, [C.MAROON, C.GOLD, C.GOLD_LIGHT])
         ax.set_title("H1 Stage A: true match picked, by its line alignment with the source", loc="left", pad=22)
         figs.append(C.save(fig, FOLDER, "h1_stageA_by_alignment", args.ref_model))
     primary = None
@@ -223,7 +223,7 @@ def stage_b(args):
     fig, ax = plt.subplots(figsize=(6.2, 2.9))
     C.xp.grouped_hbars(ax, [lab for _, lab in conds], ["Accuracy", "Picked the look-alike"], acc,
                        f"% of questions; bars = mean of {len(new)} seeds, line = 95% CI, dots = seeds", chance=25)
-    C.xp.legend(fig, ax, ["Accuracy", "Picked the look-alike"], [C.BLUE, C.ORANGE])
+    C.xp.legend(fig, ax, ["Accuracy", "Picked the look-alike"], [C.MAROON, C.GOLD])
     ax.set_title("H1 Stage B: same lists, different line order", loc="left", pad=22)
     figs = [C.save(fig, FOLDER, "h1_stageB_reordering", args.model)]
     fig, ax = plt.subplots(figsize=(6.2, 2.6))

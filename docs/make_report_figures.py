@@ -25,7 +25,7 @@ OUT = ROOT / "docs" / "figures"
 OFF = ROOT / "results" / "gemma-4-E4B-q4.jsonl"
 ON = ROOT / "results" / "gemma-4-E4B-q4.think.jsonl"
 
-BLUE, BLUE_LIGHT = "#2a78d6", "#b9d3f3"
+MAROON, MAROON_LIGHT = "#501214", "#d9b8b9"   # Texas State University maroon, light tint
 GREY, GREY_LIGHT = "#c6c5ba", "#e9e9e5"
 INK, INK2, INK3, GRID, SURFACE = "#0b0b0b", "#52514e", "#8a8984", "#e4e3df", "#ffffff"
 FONT = "Segoe UI" if any(f.name == "Segoe UI" for f in matplotlib.font_manager.fontManager.ttflist) else "DejaVu Sans"
@@ -102,7 +102,7 @@ def fig_accuracy(by):
     for y, (c, _) in zip(ys, CONDITIONS):
         acc, lo, hi, _ = stats[c]
         hot = c == "extract_llm"
-        col = BLUE if hot else GREY
+        col = MAROON if hot else GREY
         ax.plot([lo, hi], [y, y], color=col, linewidth=2, solid_capstyle="butt", zorder=2)
         ax.plot(acc, y, "o", color=col, markersize=8, markeredgecolor=SURFACE, markeredgewidth=1.2, zorder=3)
         ax.text(hi + 2, y, f"{acc:.1f}%", va="center", fontsize=10, color=INK,
@@ -135,7 +135,7 @@ def fig_reading(by):
            "Share of true relationships the model failed to list correctly. Dark part: direction reversed.\n"
            "Light part: wrong type or left out.", top=0.92, sub_gap=0.115, size=11.3)
     ax = fig.add_axes([0.31, 0.17, 0.5, 0.42])
-    rows = [("active", "Active sentences", GREY, GREY_LIGHT), ("passive", "Passive-style sentences", BLUE, BLUE_LIGHT)]
+    rows = [("active", "Active sentences", GREY, GREY_LIGHT), ("passive", "Passive-style sentences", MAROON, MAROON_LIGHT)]
     for y, (k, lab, dark, light) in zip((1, 0), rows):
         missed, rev = share[k]
         ax.barh(y, missed, height=0.55, color=light, zorder=2)
@@ -179,7 +179,7 @@ def fig_thinking(by_off, by_on, rows_on):
     y0, step = 0.845, 0.0617
     fig.text(x_lab, y0, "Condition", fontsize=12.5, color=INK3, va="center")
     fig.text(x_off, y0, "Thinking off", fontsize=12.5, color=INK3, va="center", ha="right")
-    fig.text(x_on, y0, "Thinking on", fontsize=12.5, color=BLUE, fontweight="bold", va="center", ha="right")
+    fig.text(x_on, y0, "Thinking on", fontsize=12.5, color=MAROON, fontweight="bold", va="center", ha="right")
     fig.text(x_chg, y0, "Change", fontsize=12.5, color=INK3, va="center", ha="right")
     line = lambda y, c, w: fig.add_artist(plt.Line2D([x_lab, right], [y, y], color=c, linewidth=w,
                                                       transform=fig.transFigure))

@@ -59,7 +59,7 @@ def stage_a(args):
     labs = ["0-4", "5-9", "10-19", "20-39", "40-79", "80-159", "160+"]
     counts = [[np.mean([(w is not None) and bins[k] <= w < bins[k + 1] for w in post[s]]) * 100 for s in seeds]
               for k in range(len(labs))]
-    ax.bar(range(len(labs)), [np.mean(c) for c in counts], color=C.BLUE, width=0.7)
+    ax.bar(range(len(labs)), [np.mean(c) for c in counts], color=C.MAROON, width=0.7)
     for k, c in enumerate(counts):
         ax.scatter([k] * len(c), c, s=10, color="white", edgecolor=C.INK, zorder=3)
     ax.set_xticks(range(len(labs)), labs)
@@ -103,7 +103,7 @@ def stage_b(args):
     series = ["Accuracy", "Picked the look-alike", "Wrote a comparison after the lists"]
     C.xp.grouped_hbars(ax, [lab for _, lab in conds], series, vals,
                        f"% of questions; bars = mean of {len(new)} seeds, line = 95% CI, dots = seeds", chance=25)
-    C.xp.legend(fig, ax, series, [C.BLUE, C.ORANGE, C.AQUA])
+    C.xp.legend(fig, ax, series, [C.MAROON, C.GOLD, C.GOLD_LIGHT])
     ax.set_title("H7 Stage B: lists as the task vs lists as working notes", loc="left", pad=22)
     return lines, [C.save(fig, FOLDER, "h7_stageB_framing", args.model)], t_acc
 

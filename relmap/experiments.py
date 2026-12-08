@@ -201,9 +201,10 @@ def collect(table, key):
 
 # ---------- plotting helpers ----------
 
-BLUE, ORANGE, AQUA = "#2a78d6", "#eb6834", "#00b894"     # categorical slots 1-3 (as in paper/make_figures.py)
+MAROON, GOLD, GOLD_LIGHT = "#501214", "#8d734a", "#d9c9a0"   # Texas State maroon and gold, plus a light gold for a third series
 INK, INK2, GRID, SURFACE = "#0b0b0b", "#52514e", "#d9d8d4", "#ffffff"
-SERIES = [BLUE, ORANGE, AQUA]
+ERRBAR = "#000000"                                       # error bars: black, with end caps
+SERIES = [MAROON, GOLD, GOLD_LIGHT]
 
 
 def plt_setup():
@@ -231,6 +232,13 @@ def save(fig, name):
     print("wrote", path.relative_to(ROOT))
 
 
+def errbar(ax, lo, hi, y, cap):
+    """Horizontal error bar from lo to hi at height y, with a vertical end cap of half-height cap at each end."""
+    ax.plot([lo, hi], [y, y], color=ERRBAR, linewidth=0.9, solid_capstyle="butt", zorder=2.5)
+    for x in (lo, hi):
+        ax.plot([x, x], [y - cap, y + cap], color=ERRBAR, linewidth=0.9, zorder=2.5)
+
+
 def grouped_hbars(ax, labels, series, values, xlabel, chance=None, pct=True, xmax=109, extra=None):
     """Horizontal grouped bars: per label, one bar per series at the mean over seeds, a 95% t-interval,
     and one dot per seed. values[label][series] = list of per-seed values (fractions)."""
@@ -247,7 +255,7 @@ def grouped_hbars(ax, labels, series, values, xlabel, chance=None, pct=True, xma
             m, sd, hw, cnt = summ(vals)
             ax.barh(yy, max(m * k, 0.3), height=h * 0.86, color=SERIES[j], edgecolor=SURFACE, linewidth=1)
             if hw:  # a proportion's interval is clipped to [0, 100]
-                ax.plot([max(m - hw, 0) * k, min(m + hw, 1) * k], [yy, yy], color=INK, linewidth=0.9)
+                errbar(ax, max(m - hw, 0) * k, min(m + hw, 1) * k, yy, h * 0.22)
             rng = random.Random(f"{lab}{s}")
             ax.scatter([v * k for v in vals], [yy + rng.uniform(-h * 0.22, h * 0.22) for _ in vals],
                        s=9, color=SURFACE, edgecolor=INK, linewidth=0.6, zorder=3)
@@ -375,7 +383,7 @@ def plot_neutral(model):
     grouped_hbars(ax, labels, ["named", "neutral"], vals,
                   f"Accuracy (%), dev, n = {t[min(t)]['n']} questions; bars = mean of {len(t)} seeds, "
                   "line = 95% CI, dots = seeds", chance=25)
-    legend(fig, ax, ["Original names", "Neutral names (X1, X2, ...)"], [BLUE, ORANGE])
+    legend(fig, ax, ["Original names", "Neutral names (X1, X2, ...)"], [MAROON, GOLD])
     ax.set_title(f"Neutral names: accuracy, {model}", loc="left", pad=22)
     save(fig, f"neutral_1_accuracy_{safe(model)}")
 
@@ -385,7 +393,7 @@ def plot_neutral(model):
     grouped_hbars(ax, labs3, ["named", "neutral"], vals,
                   "Wrong answers that picked the look-alike (%); 33% if wrong picks were spread evenly",
                   chance=100 / 3)
-    legend(fig, ax, ["Original names", "Neutral names"], [BLUE, ORANGE])
+    legend(fig, ax, ["Original names", "Neutral names"], [MAROON, GOLD])
     ax.set_title("Neutral names: pull of the look-alike", loc="left", pad=22)
     save(fig, f"neutral_2_lookalike_{safe(model)}")
 
@@ -543,7 +551,7 @@ def plot_thinking(model):
     grouped_hbars(ax, labels, ["off", "on"], vals,
                   "Accuracy (%), all dev questions; bars = mean of seeds, line = 95% CI, dots = seeds",
                   chance=25, extra=extra if pilot else None)
-    legend(fig, ax, ["Thinking off", "Thinking on"], [BLUE, ORANGE],
+    legend(fig, ax, ["Thinking off", "Thinking on"], [MAROON, GOLD],
            extra=[("D", "none", 5, f"21-question pilot")] if pilot else None)
     ax.set_title(f"Thinking off vs on, {model}", loc="left", pad=22)
     save(fig, f"thinking_1_accuracy_{safe(model)}")
@@ -556,7 +564,7 @@ def plot_thinking(model):
             break
         vals = {lab: {"6k": collect(on, f"cap:{c}"), "full": collect(on, c)} for lab, c in THINK_CONDS}
         grouped_hbars(a1, labels, ["6k", "full"], vals, "Accuracy with thinking on (%)", chance=25)
-        legend(fig, a1, [f"Budget {PILOT_CAP} (pilot)", f"Budget {cap_run or 'run cap'}"], [BLUE, ORANGE])
+        legend(fig, a1, [f"Budget {PILOT_CAP} (pilot)", f"Budget {cap_run or 'run cap'}"], [MAROON, GOLD])
         lab2 = [lab for lab, c in THINK_CONDS if collect(on, f"over6k:{c}")]
         vals2 = {lab: {"over": collect(on, f"over6k:{c}")} for lab, c in THINK_CONDS if lab in lab2}
         ys = list(range(len(labels)))[::-1]
@@ -565,7 +573,7 @@ def plot_thinking(model):
             if v:
                 m = mean(v) * 100
                 if m > 0:
-                    a2.barh(y, m, height=0.5, color=BLUE, edgecolor=SURFACE)
+                    a2.barh(y, m, height=0.5, color=MAROON, edgecolor=SURFACE)
                 a2.scatter([x * 100 for x in v], [y] * len(v), s=9, color=SURFACE, edgecolor=INK, linewidth=0.6, zorder=3)
                 a2.text(max(max(v) * 100, m) + 0.8, y, f"{m:.1f}", va="center", fontsize=6.5, color=INK2)
         a2.set_xlabel(f"Replies longer than {PILOT_CAP} tokens (%)")
@@ -744,16 +752,16 @@ def annotators(args):
     ys = list(range(len(names)))[::-1]
     for y, n in zip(ys, names):
         a, (lo, hi) = accs[n]
-        c = ORANGE if n in humans else BLUE
+        c = GOLD if n in humans else MAROON
         ax.barh(y, max(a * 100, 0.4), height=0.6, color=c, edgecolor=SURFACE)
-        ax.plot([lo * 100, hi * 100], [y, y], color=INK, linewidth=0.9)
+        errbar(ax, lo * 100, hi * 100, y, 0.15)
         ax.text(hi * 100 + 1.2, y, f"{a * 100:.1f}", va="center", fontsize=6.5, color=INK2)
     ax.axvline(25, color=INK2, linestyle=(0, (3, 2)), linewidth=0.7, zorder=0)
     ax.set_yticks(ys, names)
     ax.set_xlim(0, 110)
     ax.set_xlabel(f"Answers matching the key (%), {len(ids)} questions; line = 95% bootstrap CI ({len(seeds)} seeds)")
     style(ax)
-    legend(fig, ax, ["Human", "AI annotator"], [ORANGE, BLUE])
+    legend(fig, ax, ["Human", "AI annotator"], [GOLD, MAROON])
     ax.set_title("Human vs AI annotators: agreement with the key", loc="left", pad=22)
     save(fig, "annotators_1_accuracy")
 
@@ -761,14 +769,14 @@ def annotators(args):
     for j, (grp, members) in enumerate((("AI annotators (mean)", ai), ("Humans (mean)", humans))):
         ys_ = [100 * mean(sum(right(members[n], i) for i in [i for i in ids if size[i] == e]) /
                           max(1, sum(size[i] == e for i in ids)) for n in members) for e in sizes]
-        a1.plot(sizes, ys_, color=[BLUE, ORANGE][j], linewidth=2, marker="o", markersize=4,
+        a1.plot(sizes, ys_, color=[MAROON, GOLD][j], linewidth=2, marker="o", markersize=4,
                 markeredgecolor=SURFACE, label=grp)
     a1.axhline(25, color=INK2, linestyle=(0, (3, 2)), linewidth=0.7, zorder=0)
     a1.set_ylim(0, 105)
     a1.set_ylabel("Answers matching the key (%)")
-    a2.plot(sizes, [ai_size.get(e) for e in sizes], color=BLUE, linewidth=2, marker="o", markersize=4,
+    a2.plot(sizes, [ai_size.get(e) for e in sizes], color=MAROON, linewidth=2, marker="o", markersize=4,
             markeredgecolor=SURFACE, label="AI annotators (mean)")
-    a2.plot(sizes, [hum_size[e] for e in sizes], color=ORANGE, linewidth=2, marker="o", markersize=4,
+    a2.plot(sizes, [hum_size[e] for e in sizes], color=GOLD, linewidth=2, marker="o", markersize=4,
             markeredgecolor=SURFACE, label="Humans (mean)")
     a2.set_ylim(1, 5)
     a2.set_ylabel("Naturalness (1-5)")
@@ -781,7 +789,7 @@ def annotators(args):
     fig.tight_layout()
     save(fig, "annotators_2_by_size")
 
-    ramp = ["#d6e6f8", "#a3c6ef", "#6aa2e3", "#2a78d6", "#1b4f8f"]  # one hue, light (1) to dark (5)
+    ramp = ["#f1e4e4", "#d9b3b4", "#b07476", "#7d3538", "#501214"]  # one hue, light (1) to dark (5)
     dists = {}
     for h in humans:
         v = nat(humans[h], ids)
@@ -820,7 +828,7 @@ def annotators(args):
         rng = random.Random(0)
         ax.plot([1, 5], [1, 5], color=GRID, linewidth=1, zorder=0)
         ax.scatter([x + rng.uniform(-0.08, 0.08) for x in ax_], [y + rng.uniform(-0.08, 0.08) for y in hx],
-                   s=18, color=BLUE, edgecolor=SURFACE, linewidth=0.8)
+                   s=18, color=MAROON, edgecolor=SURFACE, linewidth=0.8)
         ax.set_xlim(0.8, 5.2)
         ax.set_ylim(0.8, 5.2)
         ax.set_xlabel("AI mean naturalness")
@@ -916,7 +924,7 @@ def human_pair(x, sx, y, sy, ids, key, seeds):
 def plot_human_pair(plt, x, sx, y, sy, ids):
     """Two count grids: answer letters (A-D) and naturalness ratings (1-5), rows = x, columns = y."""
     from matplotlib.colors import LinearSegmentedColormap
-    cmap = LinearSegmentedColormap.from_list("blue", ["#f2f7fd", "#2a78d6", "#123a6b"])
+    cmap = LinearSegmentedColormap.from_list("maroon", ["#f7efef", "#8a3a3d", "#3a0d0f"])
     grids = [("Answer chosen", list("ABCD"), lambda s, i: s[i]["answer"]),
              ("Naturalness rating", [1, 2, 3, 4, 5],
               lambda s, i: int(s[i]["natural"]) if s[i]["natural"] is not None else None)]

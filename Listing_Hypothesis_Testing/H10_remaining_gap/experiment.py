@@ -38,8 +38,8 @@ LADDER = [("direct_disguised", "Stories, direct answer", "stories"),
           ("cot_disguised_long", "Stories, step-by-step (no lists)", "stories"),
           ("gold_disguised", "Correct lists, direct answer", "gold"),
           ("gold_cot_disguised", "Correct lists, step-by-step", "gold")]
-ROLES = [("true_match", "True match", C.BLUE), ("lexical", "Replaced look-alike", C.ORANGE),
-         ("direction_flip", "Direction flip", C.AQUA), ("label_swap", "Type swap", "#a0a09b"),
+ROLES = [("true_match", "True match", C.MAROON), ("lexical", "Replaced look-alike", C.GOLD),
+         ("direction_flip", "Direction flip", C.GOLD_LIGHT), ("label_swap", "Type swap", "#a0a09b"),
          (None, "No answer", "#e4e3df")]
 
 
@@ -140,10 +140,10 @@ def analyze(args):
 
     plt = C.plt_setup()
     fig, ax = plt.subplots(figsize=(6.6, 3.4))
-    C.xp.grouped_hbars(ax, [lab for _, lab, _ in LADDER], ["Accuracy"], vals,
-                       f"Accuracy (%); bars = mean of {len(new)} seeds, line = 95% CI, dots = seeds", chance=25)
-    ax.axvline(code_acc * 100, color=C.ORANGE, linestyle=(0, (1, 1.5)), linewidth=1)
-    ax.text(code_acc * 100 + 1, -0.75, "code on the model's own lists", color=C.ORANGE, fontsize=6.5, va="top")
+    C.boot_hbars(ax, [lab for _, lab, _ in LADDER], ["Accuracy"], {lab: {"Accuracy": C.boot(new, c)} for c, lab, _ in LADDER},
+                 f"Accuracy (%); bars = pooled mean of {len(new)} seeds, {C.BOOT_NOTE}", chance=25)
+    ax.axvline(code_acc * 100, color=C.GOLD, linestyle=(0, (1, 1.5)), linewidth=1)
+    ax.text(code_acc * 100 + 1, -0.75, "code on the model's own lists", color=C.GOLD, fontsize=6.5, va="top")
     ax.set_title("H10: accuracy without a look-alike, by what the model sees and is asked to do", loc="left")
     figs = [C.save(fig, FOLDER, "h10_ladder", args.model)]
 
@@ -156,7 +156,7 @@ def analyze(args):
             ax.barh(y, f * 100, left=left, color=color, edgecolor="white", linewidth=0.8, height=0.7)
             if f >= 0.06:
                 ax.text(left + f * 50, y, f"{f * 100:.0f}", ha="center", va="center", fontsize=6.5,
-                        color="white" if color in (C.BLUE, C.ORANGE) else C.INK)
+                        color="white" if color in (C.MAROON, C.GOLD) else C.INK)
             left += f * 100
     ax.set_yticks(ys, labels)
     ax.set_xlim(0, 100)
@@ -172,8 +172,7 @@ def analyze(args):
             "Correct lists, no reasoning − own lists": T["gold_direct"],
             "Reasoning on correct lists": T["gold_reason"],
             "Stories removed (fresh request)": T["stories"]}
-    C.xp.diff_dots(ax, list(show), ["d"], {k: {"d": list(t["per_seed"].values())} for k, t in show.items()},
-                   "Points; dots = seeds, line = 95% t-interval over seeds")
+    C.boot_dots(ax, list(show), show, f"Points; {C.BOOT_NOTE}")
     ax.set_title("H10: paired effects", loc="left")
     figs.append(C.save(fig, FOLDER, "h10_effects", args.model))
 

@@ -34,8 +34,8 @@ LONG = ["ctl_cot_long", "cot_disguised_long"]
 PROMPTS = [("Direct answer", "ctl_direct", "direct_disguised"),
            ("Step-by-step", "ctl_cot", "cot_disguised"),
            ("List, then answer", "ctl_extract", "extract_disguised")]
-ROLES = [("true_match", "True match", C.BLUE), ("lexical", "Look-alike slot", C.ORANGE),
-         ("direction_flip", "Direction flip", C.AQUA), ("label_swap", "Type swap", "#a0a09b"),
+ROLES = [("true_match", "True match", C.MAROON), ("lexical", "Look-alike slot", C.GOLD),
+         ("direction_flip", "Direction flip", C.GOLD_LIGHT), ("label_swap", "Type swap", "#a0a09b"),
          (None, "No answer", "#e4e3df")]
 
 
@@ -168,9 +168,10 @@ def analyze(args):
     plt = C.plt_setup()
     series = ["Original look-alike", "Look-alike replaced"]
     fig, ax = plt.subplots(figsize=(6.2, 2.9))
-    C.xp.grouped_hbars(ax, [p[0] for p in PROMPTS], series, vals_acc,
-                       f"Accuracy (%); bars = mean of {len(new)} seeds, line = 95% CI, dots = seeds", chance=25)
-    C.xp.legend(fig, ax, series, [C.BLUE, C.ORANGE])
+    tests = {lab: {"Original look-alike": C.boot(new, a), "Look-alike replaced": C.boot(new, b)} for lab, a, b in PROMPTS}
+    C.boot_hbars(ax, [p[0] for p in PROMPTS], series, tests,
+                 f"Accuracy (%); bars = pooled mean of {len(new)} seeds, {C.BOOT_NOTE}", chance=25)
+    C.xp.legend(fig, ax, series, [C.MAROON, C.GOLD])
     ax.set_title("H9: accuracy with the look-alike replaced", loc="left", pad=22)
     figs = [C.save(fig, FOLDER, "h9_accuracy", args.model)]
 
@@ -183,7 +184,7 @@ def analyze(args):
             ax.barh(y, f * 100, left=left, color=color, edgecolor="white", linewidth=0.8, height=0.7)
             if f >= 0.06:
                 ax.text(left + f * 50, y, f"{f * 100:.0f}", ha="center", va="center", fontsize=6.5,
-                        color="white" if color in (C.BLUE, C.ORANGE) else C.INK)
+                        color="white" if color in (C.MAROON, C.GOLD) else C.INK)
             left += f * 100
     ax.set_yticks(ys, labels)
     ax.set_xlim(0, 100)
@@ -196,8 +197,7 @@ def analyze(args):
     fig, ax = plt.subplots(figsize=(6.2, 2.4))
     diffs = {"Listing penalty, original": t_gap_orig, "Listing penalty, replaced": t_gap_repl,
              "Change in the penalty": t_inter, "List-then-answer accuracy gain": t_ext}
-    C.xp.diff_dots(ax, list(diffs), ["d"], {k: {"d": list(t["per_seed"].values())} for k, t in diffs.items()},
-                   "Points; dots = seeds, line = 95% t-interval over seeds")
+    C.boot_dots(ax, list(diffs), diffs, f"Points; {C.BOOT_NOTE}")
     ax.set_title("H9: the listing penalty with and without the look-alike", loc="left")
     figs.append(C.save(fig, FOLDER, "h9_penalty", args.model))
 

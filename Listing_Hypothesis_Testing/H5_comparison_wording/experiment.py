@@ -78,7 +78,7 @@ def analyze(args):
     series = ["Accuracy", "Picked the look-alike", "Picked the direction flip"]
     C.xp.grouped_hbars(ax, [lab for _, lab in CONDS], series, vals,
                        f"% of questions; bars = mean of {len(new)} seeds, line = 95% CI, dots = seeds", chance=25)
-    C.xp.legend(fig, ax, series, [C.BLUE, C.ORANGE, C.AQUA])
+    C.xp.legend(fig, ax, series, [C.MAROON, C.GOLD, C.GOLD_LIGHT])
     ax.set_title("H5: what the model is told to do after its lists", loc="left", pad=22)
     figs = [C.save(fig, FOLDER, "h5_wordings", args.model)]
     fig, ax = plt.subplots(figsize=(6.2, 2.7))

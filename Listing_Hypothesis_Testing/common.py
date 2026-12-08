@@ -937,8 +937,68 @@ def pct_seeds(vals):
 
 # ---------- figures and reports ----------
 
-BLUE, ORANGE, AQUA = xp.BLUE, xp.ORANGE, xp.AQUA
+MAROON, GOLD, GOLD_LIGHT = xp.MAROON, xp.GOLD, xp.GOLD_LIGHT   # Texas State maroon and gold (relmap.experiments)
 INK, INK2 = xp.INK, xp.INK2
+BOOT_NOTE = "line = 95% bootstrap CI over paraphrase groups, seeds pooled; dots = seeds"
+
+
+def boot(by_seed, cond, fn=lambda r: r["correct"]):
+    """Mean of fn over one condition's rows, pooled over seeds, with the bootstrap interval of mean_test."""
+    return mean_test(*items(by_seed, [cond], lambda r: float(fn(r))))
+
+
+def boot_hbars(ax, labels, series, tests, xlabel, chance=None, xmax=109):
+    """Horizontal grouped bars like relmap's grouped_hbars, but the interval is the bootstrap over paraphrase
+    groups (seeds pooled) instead of a t-interval over seed means. tests[label][series] = mean_test result."""
+    n = len(series)
+    h = 0.8 / n
+    ys = list(range(len(labels)))[::-1]
+    for y, lab in zip(ys, labels):
+        for j, s in enumerate(series):
+            t = tests.get(lab, {}).get(s)
+            if not t:
+                continue
+            yy = y + (n - 1) / 2 * h - j * h
+            m, (lo, hi) = t["diff"] * 100, (t["ci"][0] * 100, t["ci"][1] * 100)
+            seeds = [v * 100 for v in t["per_seed"].values()]
+            ax.barh(yy, max(m, 0.3), height=h * 0.86, color=xp.SERIES[j], edgecolor=xp.SURFACE, linewidth=1)
+            xp.errbar(ax, max(lo, 0), min(hi, 100), yy, h * 0.22)
+            ax.scatter(seeds, [yy] * len(seeds), s=9, color=xp.SURFACE, edgecolor=INK, linewidth=0.6, zorder=3)
+            ax.text(max([hi] + seeds) + 1.2, yy, f"{m:.1f}", va="center", fontsize=6.5, color=INK2)
+    if chance is not None:
+        ax.axvline(chance, color=INK2, linestyle=(0, (3, 2)), linewidth=0.7, zorder=0)
+    ax.set_yticks(ys, labels)
+    ax.set_xlim(0, xmax)
+    ax.set_xticks(range(0, 101, 20))
+    ax.set_xlabel(xlabel)
+    xp.style(ax)
+
+
+def boot_dots(ax, labels, tests, xlabel, color=MAROON):
+    """Paired differences, one row per label: the pooled mean with its bootstrap interval over paraphrase groups
+    (the interval reported in the text), capped, plus one dot per seed. tests[label] = mean_test result."""
+    ys = list(range(len(labels)))[::-1]
+    xs = [0.0]
+    for y, lab in zip(ys, labels):
+        t = tests[lab]
+        m, lo, hi = t["diff"] * 100, t["ci"][0] * 100, t["ci"][1] * 100
+        seeds = [v * 100 for v in t["per_seed"].values()]
+        ax.plot([lo, hi], [y, y], color=color, linewidth=2, solid_capstyle="butt", zorder=2)
+        for x in (lo, hi):
+            ax.plot([x, x], [y - 0.16, y + 0.16], color=color, linewidth=2, zorder=2)
+        ax.scatter(seeds, [y] * len(seeds), s=12, color=xp.SURFACE, edgecolor=color, linewidth=0.9, zorder=3)
+        ax.scatter([m], [y], s=36, color=color, edgecolor=xp.SURFACE, linewidth=1, zorder=4)
+        right = max([hi] + seeds)
+        ax.text(right, y, "  " + f"{m + 0.0:+.1f}".replace("-0.0", "+0.0"), ha="left", va="center",
+                fontsize=6.5, color=INK2)
+        xs += [lo, hi, right + 6] + seeds
+    ax.axvline(0, color=INK2, linewidth=0.8, zorder=0)
+    pad = 0.05 * (max(xs) - min(xs) or 10)
+    ax.set_xlim(min(xs) - pad, max(xs) + pad)
+    ax.set_yticks(ys, labels)
+    ax.set_ylim(-0.6, len(labels) - 0.4)
+    ax.set_xlabel(xlabel)
+    xp.style(ax)
 
 
 def plt_setup():
@@ -961,7 +1021,7 @@ def coef_plot(ax, labels, est, lo, hi, xlabel, colors=None):
     """Point estimates with 95% intervals, one row per label."""
     ys = list(range(len(labels)))[::-1]
     for k, (y, e, a, b) in enumerate(zip(ys, est, lo, hi)):
-        c = (colors or [BLUE] * len(labels))[k]
+        c = (colors or [MAROON] * len(labels))[k]
         ax.plot([a, b], [y, y], color=c, linewidth=2.2, solid_capstyle="round")
         ax.scatter([e], [y], s=36, color=c, edgecolor=xp.SURFACE, zorder=3)
         ax.text(b, y, f"  {e:+.2f}", va="center", fontsize=6.5, color=INK2)

@@ -126,7 +126,7 @@ def stage_a(args, qs):
     series = ["Pairing = mention order", "Random pairing (chance)", "Pairing correct"]
     C.xp.grouped_hbars(ax, labels, series, vals,
                        f"% of the model's pairings for that candidate; bars = mean of {len(ref)} seeds, dots = seeds")
-    C.xp.legend(fig, ax, series, [C.BLUE, C.ORANGE, C.AQUA])
+    C.xp.legend(fig, ax, series, [C.MAROON, C.GOLD, C.GOLD_LIGHT])
     ax.set_title("H2 Stage A: does the model pair characters by mention order?", loc="left", pad=22)
     figs = [C.save(fig, FOLDER, "h2_stageA_pairings", args.ref_model)]
     return lines, figs, t_excess
@@ -199,7 +199,7 @@ def stage_b(args, qs):
     voices = ["Look-alike as generated", "Look-alike in the other voice"]
     C.xp.grouped_hbars(axes[0], list(vals), voices, vals, "Picked the look-alike (%)")
     C.xp.grouped_hbars(axes[1], list(accs), voices, accs, "Accuracy (%)", chance=25)
-    C.xp.legend(fig, axes[0], voices, [C.BLUE, C.ORANGE])
+    C.xp.legend(fig, axes[0], voices, [C.MAROON, C.GOLD])
     axes[0].set_title("H2 Stage B: look-alike voice x names (list, then answer)", loc="left", pad=22)
     figs = [C.save(fig, FOLDER, "h2_stageB_voiceswap", args.model)]
     return lines, figs, t

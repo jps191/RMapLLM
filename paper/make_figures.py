@@ -14,8 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "paper" / "figures"
 OUT.mkdir(parents=True, exist_ok=True)
 
-BLUE, ORANGE = "#2a78d6", "#eb6834"          # categorical slots 1 and 2 (validated pair)
+MAROON, GOLD = "#501214", "#8d734a"          # Texas State University maroon and gold
 INK, INK2, GRID, SURFACE = "#0b0b0b", "#52514e", "#d9d8d4", "#ffffff"
+ERRBAR = "#000000"                           # error bars: black, with end caps
 
 base = json.loads((ROOT / "results" / "baselines_dev.json").read_text())["baselines"]
 pct = lambda r: (100 * r["accuracy"], 100 * r["ci"][0], 100 * r["ci"][1])
@@ -41,12 +42,12 @@ fig, ax = plt.subplots(figsize=(3.3, 3.9), dpi=300)
 fig.patch.set_facecolor(SURFACE)
 ys = list(range(len(rows)))[::-1]
 for y, (label, acc, lo, hi, g) in zip(ys, rows):
-    color = ORANGE if g == "base" else BLUE
+    color = GOLD if g == "base" else MAROON
     ax.barh(y, max(acc, 0.4), height=0.62, color=color, edgecolor=SURFACE, linewidth=1)
     if hi > lo:
-        ax.plot([lo, hi], [y, y], color=INK, linewidth=0.9, solid_capstyle="butt")
-        ax.plot([lo, lo], [y - 0.15, y + 0.15], color=INK, linewidth=0.9)
-        ax.plot([hi, hi], [y - 0.15, y + 0.15], color=INK, linewidth=0.9)
+        ax.plot([lo, hi], [y, y], color=ERRBAR, linewidth=0.9, solid_capstyle="butt")
+        ax.plot([lo, lo], [y - 0.15, y + 0.15], color=ERRBAR, linewidth=0.9)
+        ax.plot([hi, hi], [y - 0.15, y + 0.15], color=ERRBAR, linewidth=0.9)
     ax.text(max(hi, acc) + 1.5, y, f"{acc:.1f}", va="center", ha="left", fontsize=7, color=INK2)
 ax.axvline(25, color=INK2, linestyle=(0, (3, 2)), linewidth=0.7, zorder=0)
 ax.axhline(ys[4] - 0.5, color=GRID, linewidth=0.8)
@@ -58,7 +59,7 @@ ax.xaxis.grid(True, color=GRID, linewidth=0.5)
 ax.set_axisbelow(True)
 for s in ("top", "right"):
     ax.spines[s].set_visible(False)
-ax.legend(handles=[plt.Rectangle((0, 0), 1, 1, color=ORANGE), plt.Rectangle((0, 0), 1, 1, color=BLUE)],
+ax.legend(handles=[plt.Rectangle((0, 0), 1, 1, color=GOLD), plt.Rectangle((0, 0), 1, 1, color=MAROON)],
           labels=["No-model baseline", "Gemma 4 E4B prompt"], loc="lower center", bbox_to_anchor=(0.28, 1.0), ncol=2, fontsize=7,
           frameon=False, handlelength=1.2, columnspacing=1.0)
 fig.tight_layout(pad=0.3)

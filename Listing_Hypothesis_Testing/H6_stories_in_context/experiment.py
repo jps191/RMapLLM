@@ -58,16 +58,15 @@ def analyze(args):
     plt = C.plt_setup()
     fig, ax = plt.subplots(figsize=(6.2, 2.9))
     series = ["Accuracy", "Picked the look-alike"]
-    C.xp.grouped_hbars(ax, [lab for _, lab in conds], series, vals,
-                       f"% of questions; bars = mean of {len(new)} seeds, line = 95% CI, dots = seeds", chance=25)
-    C.xp.legend(fig, ax, series, [C.BLUE, C.ORANGE])
+    tests = {lab: {"Accuracy": C.boot(new, c), "Picked the look-alike": C.boot(new, c, la)} for c, lab in conds}
+    C.boot_hbars(ax, [lab for _, lab in conds], series, tests,
+                 f"% of questions; bars = pooled mean of {len(new)} seeds, {C.BOOT_NOTE}", chance=25)
+    C.xp.legend(fig, ax, series, [C.MAROON, C.GOLD])
     ax.set_title("H6: does showing the stories next to the lists hurt?", loc="left", pad=22)
     figs = [C.save(fig, FOLDER, "h6_stories_in_context", args.model)]
     fig, ax = plt.subplots(figsize=(6.2, 2.0))
-    C.xp.diff_dots(ax, ["Accuracy", "Picked the look-alike"], ["d"],
-                   {"Accuracy": {"d": list(t_acc["per_seed"].values())},
-                    "Picked the look-alike": {"d": list(t_la["per_seed"].values())}},
-                   "Lists + stories minus lists only (points); dots = seeds, line = 95% t-interval over seeds")
+    C.boot_dots(ax, ["Accuracy", "Picked the look-alike"], {"Accuracy": t_acc, "Picked the look-alike": t_la},
+                f"Lists + stories minus lists only (points); {C.BOOT_NOTE}")
     ax.set_title("H6: paired effect of adding the stories", loc="left")
     figs.append(C.save(fig, FOLDER, "h6_paired", args.model))
     concl = ["## Conclusion", "", "- Accuracy: " + C.verdict(t_acc, -1, what="the drop in accuracy"),

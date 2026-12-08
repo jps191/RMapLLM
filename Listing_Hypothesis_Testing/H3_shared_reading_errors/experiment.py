@@ -31,8 +31,8 @@ OTHER_MODELS = ["qwen3-4b-instruct-2507"]
 CATS = [("tm", "Lists fit the true match only"), ("la", "Lists fit the look-alike only"),
         ("other", "Lists fit another distractor only"), ("none", "Lists fit no candidate"),
         ("several", "Lists fit several candidates")]
-PICKS = [("true_match", "true match", C.AQUA), ("lexical", "look-alike", C.ORANGE),
-         ("direction_flip", "direction flip", C.BLUE), ("label_swap", "type swap", "#8f8d86"),
+PICKS = [("true_match", "true match", C.GOLD_LIGHT), ("lexical", "look-alike", C.GOLD),
+         ("direction_flip", "direction flip", C.MAROON), ("label_swap", "type swap", "#8f8d86"),
          (None, "no answer", "#d9d8d4")]
 
 
@@ -193,7 +193,7 @@ def analyze(args):
         vals = {lab: {m: rates[m].get(lab, []) for m in rates} for lab in labels}
         C.xp.grouped_hbars(ax, labels, list(rates), vals,
                            "Picked the look-alike (%); bars = mean of seeds, line = 95% CI, dots = seeds")
-        C.xp.legend(fig, ax, list(rates), [C.BLUE, C.ORANGE, C.AQUA][:len(rates)])
+        C.xp.legend(fig, ax, list(rates), [C.MAROON, C.GOLD, C.GOLD_LIGHT][:len(rates)])
         ax.set_title("H3: look-alike picks, by what the model's own lists support", loc="left", pad=22)
         figs.append(C.save(fig, FOLDER, "h3_lookalike_rate", args.ref_model))
     concl = ["## Conclusion", ""]
