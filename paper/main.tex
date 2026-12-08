@@ -32,7 +32,7 @@ With Gemma~4 E4B, listing relationships before answering scores 7.4\%, 36.1 poin
 The listed relationships themselves are mostly correct (85.8\% F1), and code that matches the model's own lists scores 46.7\%; combining that code with step-by-step reasoning reaches 64.8\%.
 Explicit relationships help when code does the matching, but hurt when the model does.
 On the 275 held-out test questions the pattern holds: listing scores 9.8\% against 44.4\% for reasoning, and the hybrid scores 61.1\%.
-Over three sampled runs the hybrid's gain over reasoning holds for Gemma ($+16.4$ points), but with a second model, Qwen3 4B, whose relationship lists are much less accurate (74.7\% F1), the hybrid is no better than reasoning ($+3.0$).
+Over three sampled runs the hybrid's gain over reasoning holds for Gemma ($+16.4$ points), but with a second model, Qwen3 4B, whose relationship lists are much less accurate (72.8\% F1), the hybrid is no better than reasoning ($-4.9$ points on dev, $-0.4$ on test).
 \end{abstract}
 
 \section{Introduction}
@@ -171,7 +171,7 @@ All & 85 & 101 & 101 & 110 & 397 \\
 Given a source story and four candidates, the system outputs the letter of the analogous candidate.
 We use Gemma~4 E4B (instruction-tuned, 4-bit Q4\_0 quantization) served locally by llama.cpp (build b12445) through its OpenAI-compatible chat endpoint, at temperature~0, with one independent request per question and no conversation history.
 The model's built-in ``thinking'' mode is turned off for the main results; Section~\ref{sec:thinking} reports a full dev run with it on.
-Section~\ref{sec:seeds} repeats the dev conditions over three sampling seeds and with a second model family, Qwen3~4B Instruct (2507), using the same prompts.
+Section~\ref{sec:seeds} repeats the dev conditions over three sampling seeds, and Section~\ref{sec:qwen} runs a second model family, Qwen3~4B Instruct (2507), with the same prompts on dev and test.
 
 \paragraph{Prompt conditions.}
 Every prompt shares the same body: a definition of analogy (``entities can be paired one-to-one so that every relationship \dots{} corresponds to a relationship of the same type and the same direction''), the six relation types with one-line definitions, the source story and the four lettered candidates.
@@ -339,7 +339,7 @@ It costs about 1,860 tokens per question against 1,650 for the hybrid (estimated
 The re-read prompt was written after inspecting dev errors.
 
 \paragraph{Test splits (added Nov 28).}
-With the prompts frozen, we ran direct, cot, extract and gold\_llm once on all 275 test questions, and the re-read step on the 133 test questions where code, with the original parser, abstained (Table~\ref{tab:test}).
+With the prompts frozen, we ran direct, cot, extract and gold\_llm once on all 275 test questions (gold\_cot followed on Dec 7), and the re-read step on the 133 test questions where code, with the original parser, abstained (Table~\ref{tab:test}).
 The dev findings hold.
 Listing before answering is again far below reasoning (9.8\% versus 44.4\%; $-34.5$ points, $-40.9$ to $-28.2$; 6 questions right only after listing, 101 right only after reasoning).
 The hybrid scores 61.1\% (55.3--66.8), $+16.7$ points over reasoning ($+11.0$ to $+23.0$), and stays between 57\% and 63\% on every split, including unseen graph shapes and unseen settings.
@@ -364,9 +364,10 @@ hybrid & 64.8 & 63.4 & 60.0 & 57.1 & \textbf{61.1} & 55.3--66.8 \\
 hybrid\_reread & 71.3 & 65.5 & 61.7 & 60.0 & \textbf{63.3} & 57.3--68.8 \\
 \midrule
 gold\_llm (true relations) & 45.9 & 51.7 & 35.0 & 45.7 & 46.5 & 40.4--53.1 \\
+gold\_cot (true relations) & 70.5 & 72.4 & 65.0 & 77.1 & 72.0 & 66.4--77.3 \\
 \bottomrule
 \end{tabular}
-\caption{Accuracy (\%) on dev and on the three test splits, run once with frozen prompts; extract\_code and the hybrids rescored with the revised parser (Section~\ref{sec:parser}). Familiar: seen shapes and settings, unseen structures; held-out shape: graph shapes in no other split; held-out setting: source or true match set in robots or theater. gold\_cot was run on dev only.}
+\caption{Accuracy (\%) on dev and on the three test splits, run once with frozen prompts; extract\_code and the hybrids rescored with the revised parser (Section~\ref{sec:parser}). Familiar: seen shapes and settings, unseen structures; held-out shape: graph shapes in no other split; held-out setting: source or true match set in robots or theater. gold\_cot was run on the test splits later than the other conditions (Dec 7), with the same frozen prompt.}
 \label{tab:test}
 \end{table*}
 
@@ -393,7 +394,7 @@ hybrid & 0.8 & 0.7 & 1.7 & 2.9 & 1.5 \\
 hybrid\_reread & 0.8 & 0.7 & 1.7 & 2.9 & 1.5 \\
 \midrule
 gold\_llm & 0.0 & 0.0 & 0.0 & 0.0 & 0.0 \\
-gold\_cot & 11.5 & -- & -- & -- & -- \\
+gold\_cot & 11.5 & 11.0 & 13.3 & 7.1 & 10.5 \\
 \bottomrule
 \end{tabular}
 \caption{Share of questions with no answer (\%), scored as wrong. $^\dagger$Out of the questions where extract\_code abstains and a re-read was sent (55 dev, 124 test).}
@@ -422,37 +423,71 @@ Step-by-step reasoning varies most between runs (47.0 $\pm$ 8.1), which is why s
 \centering
 \footnotesize
 \setlength\tabcolsep{4pt}
-\begin{tabular}{@{}lrrr@{}}
+\begin{tabular}{@{}lrr@{}}
 \toprule
- & \multicolumn{2}{c}{Gemma~4 E4B} & Qwen3 4B \\
+ & \multicolumn{2}{c}{Gemma~4 E4B} \\
 \cmidrule(lr){2-3}
-Condition & thinking off & thinking on & thinking off \\
+Condition & thinking off & thinking on \\
 \midrule
-direct & 21.3 $\pm$ 3.8 & 60.7 $\pm$ 0.8 & 18.9 $\pm$ 2.2 \\
-cot & 47.0 $\pm$ 8.1 & 65.6 $\pm$ 5.7 & 47.0 $\pm$ 5.5 \\
-extract\_llm & 10.4 $\pm$ 0.9 & 47.5 $\pm$ 3.3 & 20.2 $\pm$ 2.1 \\
-extract\_code & 44.8 $\pm$ 1.3 & 83.9 $\pm$ 2.5 & 19.4 $\pm$ 0.5 \\
-hybrid & \textbf{63.4} $\pm$ 3.8 & \textbf{89.1} $\pm$ 2.1 & \textbf{50.0} $\pm$ 4.9 \\
-hybrid\_reread & 68.0 $\pm$ 4.3 & -- & 54.1 $\pm$ 5.0 \\
-gold\_llm & 37.2 $\pm$ 7.6 & 80.6 $\pm$ 5.2 & 33.1 $\pm$ 1.7 \\
-gold\_cot & 65.6 $\pm$ 3.0 & -- & 68.0 $\pm$ 1.4 \\
+direct & 21.3 $\pm$ 3.8 & 60.7 $\pm$ 0.8 \\
+cot & 47.0 $\pm$ 8.1 & 65.6 $\pm$ 5.7 \\
+extract\_llm & 10.4 $\pm$ 0.9 & 47.5 $\pm$ 3.3 \\
+extract\_code & 44.8 $\pm$ 1.3 & 83.9 $\pm$ 2.5 \\
+hybrid & \textbf{63.4} $\pm$ 3.8 & \textbf{89.1} $\pm$ 2.1 \\
+hybrid\_reread & 68.0 $\pm$ 4.3 & -- \\
+gold\_llm & 37.2 $\pm$ 7.6 & 80.6 $\pm$ 5.2 \\
+gold\_cot & 65.6 $\pm$ 3.0 & -- \\
 \midrule
-hybrid $-$ cot (points) & $+16.4 \pm 4.3$ & $+23.5 \pm 5.3$ & $+3.0 \pm 3.1$ \\
-reading F1 & 86.1 $\pm$ 0.2 & 96.1 $\pm$ 0.5 & 74.7 $\pm$ 0.7 \\
-all five lists right & 28.4 $\pm$ 1.9 & 67.8 $\pm$ 2.9 & 7.4 $\pm$ 1.4 \\
+hybrid $-$ cot (points) & $+16.4 \pm 4.3$ & $+23.5 \pm 5.3$ \\
+reading F1 & 86.1 $\pm$ 0.2 & 96.1 $\pm$ 0.5 \\
+all five lists right & 28.4 $\pm$ 1.9 & 67.8 $\pm$ 2.9 \\
 \bottomrule
 \end{tabular}
-\caption{Dev accuracy (\%), mean $\pm$ standard deviation over three runs (temperature 0.7, seeds 0--2). Thinking on allows up to 12,000 output tokens. -- = not run.}
+\caption{Gemma dev accuracy (\%), mean $\pm$ standard deviation over three runs (temperature 0.7, seeds 0--2). Thinking on allows up to 12,000 output tokens. -- = not run. Qwen3 4B results are in Table~\ref{tab:qwen}.}
 \label{tab:seeds}
 \end{table}
 
-\paragraph{Second model family (added Dec 1).}
-Qwen3~4B Instruct (2507), with thinking off, reasons as well as Gemma on the stories (cot 47.0\% for both) and on the true relationships (gold\_cot 68.0\% versus 65.6\%), but it reads relationships much worse: reading F1 is 74.7\% against 86.1\%, and all five lists are right in only 7.4\% of replies against 28.4\%.
-Both models reverse about 30\% of passive-style relationships (Qwen 32.1\%, Gemma 28.3\%), but Qwen also misses 13.3\% of relationships in active sentences (Gemma 4.2\%), mostly by choosing the wrong type, and sometimes invents or misspells names.
-Code matching on Qwen's lists therefore scores only 19.4\%, and the hybrid's gain over reasoning shrinks to $+3.0 \pm 3.1$ points ($-4.7$ to $+10.7$).
-Listing then answering again trails reasoning ($-26.8$ points).
+\paragraph{Second model family (added Dec 1, revised Dec 8).}
+\label{sec:qwen}
+Qwen3~4B Instruct (2507), with thinking off, writes much longer reasoning than Gemma (2,056 versus 846 words per step-by-step reply on dev).
+In three sampled runs with the 3000-token cap, 42--53\% of its step-by-step replies were cut off (Gemma: 2--6\%), which made its reasoning look as weak as Gemma's.
+We therefore report Qwen from single runs at temperature~0 with an 8000-token cap, on dev and on all test splits (Table~\ref{tab:qwen}); at this cap 1.6\% of its dev and 2.9\% of its test step-by-step replies are cut off.
+Given room to finish, Qwen reasons better than Gemma on the stories (cot 70.5\% versus 43.4\% on dev, 68.7\% versus 44.4\% on test) and on the true relationships (gold\_cot 91.8\% versus 70.5\% on dev, 91.3\% versus 72.0\% on test), but it reads relationships much worse: reading F1 is 72.8\% against 85.8\%, and all five lists are right in only 7.4\% of questions against 29.5\%.
+Both models reverse about a third of passive-style relationships (Qwen 34.1\%, Gemma 28.9\%), but Qwen also misses 13.4\% of relationships in active sentences (Gemma 4.4\%), mostly by choosing the wrong type (64\% of those misses).
+About 8\% of the names in Qwen's lists are not characters of the story being listed (Gemma: under 0.5\%); most belong to another story in the same question, the rest are placeholders such as X or A, and misspellings are rare.
+Code matching on Qwen's lists therefore scores only 18.9\% (21.8\% on test), and the hybrid is no better than reasoning: $-4.9$ points on dev ($-11.3$ to $+0.8$) and $-0.4$ on test ($-3.9$ to $+3.2$).
+For Qwen, reading is the weaker step: matching only beats reading only by 12.3 points on dev ($+2.4$ to $+22.4$) and 16.4 on test ($+9.1$ to $+23.6$).
+Listing then answering again trails reasoning ($-38.5$ points on dev, $-35.3$ on test).
 So the hybrid's benefit depends on reading quality: it helps when the model's lists are accurate enough for code to match them.
-Qwen often compares stories inside its lists and rewrites triples mid-line; reading these lists required the parser revision of Section~\ref{sec:parser}, without which code matching scored 8.5\%.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength\tabcolsep{4pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{Gemma~4 E4B} & \multicolumn{2}{c}{Qwen3 4B} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Condition & dev & test & dev & test \\
+\midrule
+direct & 21.3 & 23.3 & 16.4 & 18.5 \\
+cot & 43.4 & 44.4 & 70.5 & 68.7 \\
+extract\_llm & 7.4 & 9.8 & 32.0 & 33.5 \\
+extract\_code & 46.7 & 44.0 & 18.9 & 21.8 \\
+hybrid & \textbf{64.8} & \textbf{61.1} & 65.6 & 68.4 \\
+hybrid\_reread & 71.3 & 63.3 & 62.3 & 68.4 \\
+gold\_llm & 45.9 & 46.5 & 31.1 & 38.2 \\
+gold\_cot & 70.5 & 72.0 & 91.8 & 91.3 \\
+\midrule
+hybrid $-$ cot (points) & $+21.3$ & $+16.7$ & $-4.9$ & $-0.4$ \\
+reading F1 & 85.8 & 84.8 & 72.8 & 74.3 \\
+all five lists right & 29.5 & 22.5 & 7.4 & 4.4 \\
+\bottomrule
+\end{tabular}
+\caption{Accuracy (\%) of both models, thinking off, single runs at temperature~0. Gemma's reasoning conditions are capped at 3000 output tokens, Qwen's at 8000. Test is all 275 test questions.}
+\label{tab:qwen}
+\end{table}
+Qwen often compares stories inside its lists and rewrites triples mid-line; reading these lists required the parser revision of Section~\ref{sec:parser}, without which code matching scored 7.4\% on dev and 8.0\% on test.
 
 \paragraph{Neutral names and two-step listing (added Dec 1).}
 If the look-alike wins because it shares the source's names, renaming every character X1, X2, \dots{} with no name shared between stories should help listing most.
@@ -480,8 +515,9 @@ The two annotators flagged 9 and 5 questions as having more than one fitting can
 
 \paragraph{Limitations.}
 Results come from two small models, one per family, with one prompt wording per condition and templated rather than natural text.
-The repeated runs, the second model, neutral names and thinking on cover the dev split only, and the test splits were run once, for five conditions; gold\_cot and the other controls remain dev-only.
-4.1\% of cot replies and 11.5\% of gold\_cot replies in the temperature-0 run reached the 3000-token cap and count as wrong.
+The repeated runs, neutral names and thinking on cover the dev split only, and the test splits were run once, for six conditions with each model; the other controls remain dev-only.
+Qwen's reasoning conditions had a larger output cap than Gemma's (8000 versus 3000 tokens), so the two models' reasoning accuracies are not compared at the same budget.
+4.1\% of cot replies and 11.5\% of gold\_cot replies in the temperature-0 dev run (4.4\% and 10.5\% on test) reached the 3000-token cap and count as wrong.
 The list parser was revised after the test run (Section~\ref{sec:parser}).
 Token costs are estimated from prompt length because only reply tokens are recorded.
 Human annotation covers 40 questions and two annotators who disagree on answers, and the stories they flagged as having a second fitting candidate have not yet been rechecked.
@@ -499,12 +535,13 @@ Human annotation covers 40 questions and two annotators who disagree on answers,
 \item Nov 28: re-read step on dev; prompts frozen; test splits run once (direct, cot, extract, gold\_llm and re-read; 1,233 model replies).
 \item Nov 30 -- Dec 1: three repeated dev runs at temperature 0.7 for Gemma with thinking off and on; neutral-name and two-step conditions; second model family (Qwen3 4B); human and AI annotation of the 40-question review sample.
 \item Dec 1: list parser revised after Qwen3 4B replies exposed format cases it misread; all stored replies rescored, no model rerun (Section~\ref{sec:parser}).
+\item Dec 2: Qwen3 4B run on dev and all test splits at temperature 0 with an 8000-token cap, after its sampled runs lost about half of their reasoning replies to the 3000-token cap.
 \end{itemize}
 
 \paragraph{Remaining milestones.}
 \begin{enumerate}
 \setlength\itemsep{0pt}
-\item \textbf{By Dec 8.} Recheck the questions the annotators flagged as having a second fitting candidate. Rerun cut-off replies with a higher cap. Add the embedding-similarity baseline. Decide whether to run Qwen3 4B on the test splits.
+\item \textbf{By Dec 8.} Recheck the questions the annotators flagged as having a second fitting candidate. Rerun cut-off replies with a higher cap. Add the embedding-similarity baseline.
 \item \textbf{By Dec 12.} Error analysis, comparison with related work, final report.
 \end{enumerate}
 
