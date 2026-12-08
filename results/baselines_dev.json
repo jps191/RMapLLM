@@ -96,6 +96,50 @@
     "true_match": 12,
     "label_swap": 7
    }
+  },
+  "emb_all-minilm_most": {
+   "accuracy": 0.0,
+   "ci": [
+    0.0,
+    0.0
+   ],
+   "picked": {
+    "lexical": 122
+   }
+  },
+  "emb_all-minilm_least": {
+   "accuracy": 0.2786885245901639,
+   "ci": [
+    0.19672131147540983,
+    0.36363636363636365
+   ],
+   "picked": {
+    "label_swap": 54,
+    "direction_flip": 34,
+    "true_match": 34
+   }
+  },
+  "emb_nomic-embed-text_most": {
+   "accuracy": 0.0,
+   "ci": [
+    0.0,
+    0.0
+   ],
+   "picked": {
+    "lexical": 122
+   }
+  },
+  "emb_nomic-embed-text_least": {
+   "accuracy": 0.2540983606557377,
+   "ci": [
+    0.176,
+    0.3389830508474576
+   ],
+   "picked": {
+    "label_swap": 57,
+    "direction_flip": 34,
+    "true_match": 31
+   }
   }
  }
 }
